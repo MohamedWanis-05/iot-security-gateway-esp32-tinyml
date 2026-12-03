@@ -1,0 +1,155 @@
+{
+  "dataset": "NF-ToN-IoT-v2",
+  "file": "NF-ToN-IoT-v2.parquet",
+  "generated_at": "2026-12-03T20:56:28+00:00",
+  "dimensions": {
+    "rows": 16940496,
+    "columns": 45,
+    "features": 43
+  },
+  "checks": {
+    "dimensions": "PASS",
+    "targets": "PASS",
+    "missing_values": "PASS",
+    "nan_inf": "PASS",
+    "negative_values": "PASS",
+    "exact_duplicates": "PASS",
+    "label_conflicts": "PASS",
+    "constant_columns": "PASS",
+    "byte_packet_ttl_consistency": "PASS",
+    "rate_features": "WARN",
+    "zero_durations": "WARN",
+    "class_imbalance": "WARN",
+    "ip_leakage": "LOW_RISK"
+  },
+  "counts": {
+    "zero_flow_duration_rows": 13813074,
+    "l7_proto_non_integer_rows": 324986,
+    "in_bytes_below_20_per_pkt": 33871,
+    "rows_with_rate_above_1e9_zero_duration": 159,
+    "rows_with_rate_above_1e9_nonzero_duration": 5159
+  },
+  "class_counts": {
+    "Benign": 6099469,
+    "scanning": 3781419,
+    "xss": 2455020,
+    "ddos": 2026234,
+    "password": 1153323,
+    "dos": 712609,
+    "injection": 684465,
+    "backdoor": 16809,
+    "mitm": 7723,
+    "ransomware": 3425
+  },
+  "summary": [
+    {
+      "Check": "Dimensions (16,940,496 x 45)",
+      "Status": "PASS",
+      "Note": "Match expected",
+      "Action": "None"
+    },
+    {
+      "Check": "Targets (Label, Attack)",
+      "Status": "PASS",
+      "Note": "2 and 10 classes, consistent",
+      "Action": "None"
+    },
+    {
+      "Check": "Missing values",
+      "Status": "PASS",
+      "Note": "None in any column",
+      "Action": "None"
+    },
+    {
+      "Check": "NaN / Infinity",
+      "Status": "PASS",
+      "Note": "None",
+      "Action": "None"
+    },
+    {
+      "Check": "Negative values",
+      "Status": "PASS",
+      "Note": "None",
+      "Action": "None"
+    },
+    {
+      "Check": "Exact duplicates",
+      "Status": "PASS",
+      "Note": "0 rows",
+      "Action": "None"
+    },
+    {
+      "Check": "Label conflicts",
+      "Status": "PASS",
+      "Note": "0 groups",
+      "Action": "None"
+    },
+    {
+      "Check": "Constant columns",
+      "Status": "PASS",
+      "Note": "None",
+      "Action": "None"
+    },
+    {
+      "Check": "Byte / packet / TTL consistency",
+      "Status": "PASS",
+      "Note": "No violations",
+      "Action": "None"
+    },
+    {
+      "Check": "IN_BYTES below 20 bytes per packet",
+      "Status": "WARN (minor)",
+      "Note": "33,871 rows (0.20%)",
+      "Action": "Decide in preprocessing"
+    },
+    {
+      "Check": "L7_PROTO format",
+      "Status": "NOTE",
+      "Note": "master.app values in 1.92% of rows",
+      "Action": "Decide in preprocessing; likely dropped"
+    },
+    {
+      "Check": "Rate features",
+      "Status": "WARN (open)",
+      "Note": "Extreme values and unknown definition",
+      "Action": "Recompute or exclude; confirm with nProbe"
+    },
+    {
+      "Check": "Zero durations",
+      "Status": "WARN",
+      "Note": "81.5% of flows",
+      "Action": "Compare with firmware durations"
+    },
+    {
+      "Check": "Class imbalance",
+      "Status": "WARN",
+      "Note": "1,781:1",
+      "Action": "Stratified splits, macro-F1"
+    },
+    {
+      "Check": "IP leakage",
+      "Status": "LOW RISK",
+      "Note": "Single-class IPs cover 1.73% of rows",
+      "Action": "Exclude IPs from features"
+    },
+    {
+      "Check": "Timestamps",
+      "Status": "LIMITATION",
+      "Note": "None in the file",
+      "Action": "Stratified random split only"
+    },
+    {
+      "Check": "ESP32 feasibility",
+      "Status": "NOTE",
+      "Note": "32 features extracted or easy to add",
+      "Action": "Feature selection"
+    }
+  ],
+  "decisions": [
+    "No rows or columns were modified in the validation notebook.",
+    "IP addresses are excluded from model features.",
+    "Rate features are excluded or recomputed with the gateway firmware formula.",
+    "Splits must be stratified; timestamps are not available.",
+    "Final feature set starts from the 32 features extracted or easy to add on the ESP32."
+  ]
+}
