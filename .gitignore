@@ -1,21 +1,68 @@
-# ESP-IDF
+
+# ==========================================
+# ESP-IDF / Embedded
+# ==========================================
 build/
 managed_components/
 dependencies.lock
 sdkconfig.old
 
+# ==========================================
 # VS Code
+# ==========================================
 .vscode/
 
+# ==========================================
 # Python
+# ==========================================
 __pycache__/
-*.pyc
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
 .venv/
 venv/
+env/
 
-# Logs
+# ==========================================
+# Jupyter
+# ==========================================
+.ipynb_checkpoints/
+
+# ==========================================
+# ML Datasets
+# Keep large raw and processed datasets outside Git
+# Metadata and documentation remain trackable
+# ==========================================
+/ML/data/raw/*.csv
+/ML/data/processed/*.parquet
+/ML/data/**/*.csv
+/ML/data/**/*.parquet
+
+# ==========================================
+# ML Artifacts
+# Ignore generated model files and temporary outputs
+# ==========================================
+/ML/artifacts/*
+!/ML/artifacts/.gitkeep
+
+# ==========================================
+# ML Experiments
+# Ignore generated experiment outputs
+# ==========================================
+/ML/experiments/*
+!/ML/experiments/.gitkeep
+
+# ==========================================
+# Logs and Temporary Files
+# ==========================================
 *.log
+*.tmp
+*.bak
 
-# OS files
+# ==========================================
+# OS Files
+# ==========================================
 Thumbs.db
 .DS_Store

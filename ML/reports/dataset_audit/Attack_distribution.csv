@@ -1,0 +1,11 @@
+class_name,record_count
+Benign,6099469
+scanning,3781419
+xss,2455020
+ddos,2026234
+password,1153323
+dos,712609
+injection,684465
+backdoor,16809
+mitm,7723
+ransomware,3425
