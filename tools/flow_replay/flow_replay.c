@@ -3,7 +3,8 @@
  *
  * It compiles the firmware's own packet_parser.c and flow_table.c unchanged,
  * feeds them the packets of a capture with the capture's timestamps, and prints
- * one CSV line per flow with the same columns as FLOW_CSV in packet_capture.c.
+ * one CSV line per flow with the same columns as FLOW_CSV on the device
+ * (both use flow_format_csv() from flow_table.c).
  * Flows still open at the end of the file are flushed, as nProbe does.
  *
  * Extra leading columns (not in the firmware log) are added so that flows can
@@ -36,29 +37,16 @@ static void print_ip(uint32_t ip)
     printf("%u.%u.%u.%u", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff);
 }
 
-/* Keep this in step with emit_flow() in firmware/esp32s3_gateway/main/packet_capture.c */
+/* Same row as FLOW_CSV on the device (flow_format_csv in flow_table.c), with three
+ * leading columns for matching against nProbe. */
 static void emit_flow(const packet_flow_t *flow)
 {
-    uint64_t duration_ms = flow->last_ms - flow->first_ms;
-    double seconds = duration_ms / 1000.0;
-    double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
-    double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
-
+    char row[512];
+    flow_format_csv(flow, row, sizeof(row));
     print_ip(flow->key.src_ip);
     putchar(',');
     print_ip(flow->key.dst_ip);
-    printf(",%" PRIu64, flow->first_ms);
-    printf(",%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64
-           ",%" PRIu64 ",%" PRIu64 ",%u,%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f\n",
-           (unsigned)flow->key.src_port, (unsigned)flow->key.dst_port,
-           (unsigned)flow->key.protocol,
-           flow->forward.bytes, flow->forward.packets,
-           flow->reverse.bytes, flow->reverse.packets, duration_ms,
-           (unsigned)flow->forward.tcp_flags,
-           (unsigned)flow->max_ip, (unsigned)flow->min_ip,
-           (unsigned)flow->min_ip, (unsigned)flow->max_ip,
-           (unsigned)flow->forward.max_window,
-           forward_rate, reverse_rate, 8.0 * forward_rate, 8.0 * reverse_rate);
+    printf(",%" PRIu64 ",%s\n", flow->first_ms, row);
     s_flow_count++;
 }
 
@@ -98,12 +86,7 @@ int main(int argc, char **argv)
         return 1;
     }
 
-    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,"
-           "L4_SRC_PORT,L4_DST_PORT,PROTOCOL,IN_BYTES,IN_PKTS,"
-           "OUT_BYTES,OUT_PKTS,FLOW_DURATION_MILLISECONDS,CLIENT_TCP_FLAGS,"
-           "LONGEST_FLOW_PKT,SHORTEST_FLOW_PKT,MIN_IP_PKT_LEN,MAX_IP_PKT_LEN,"
-           "TCP_WIN_MAX_IN,SRC_TO_DST_SECOND_BYTES,DST_TO_SRC_SECOND_BYTES,"
-           "SRC_TO_DST_AVG_THROUGHPUT,DST_TO_SRC_AVG_THROUGHPUT\n");
+    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,%s\n", FLOW_CSV_COLUMNS);
 
     static uint8_t frame[MAX_SNAP];
     unsigned long frames = 0, parsed = 0;

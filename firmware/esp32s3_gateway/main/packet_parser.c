@@ -41,6 +41,7 @@ bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet
         .key = { .src_ip = read_be32(ip + 12), .dst_ip = read_be32(ip + 16),
                  .protocol = ip[9] },
         .ip_length = total,
+        .ttl = ip[8],
     };
     const uint8_t *transport = ip + ip_header;
     size_t transport_length = total - ip_header;
