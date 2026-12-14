@@ -1,0 +1,376 @@
+diff --git a/firmware/esp32s3_gateway/README.md b/firmware/esp32s3_gateway/README.md
+index 95b177a..0a325da 100644
+--- a/firmware/esp32s3_gateway/README.md
++++ b/firmware/esp32s3_gateway/README.md
+@@ -32,7 +32,16 @@ To check both directions, connect a wired host to the gateway and open a TCP
+ connection to `192.168.50.1:5006`. Send a short message, close the connection,
+ and check for nonzero packet counts in both directions after the idle timeout.
+ 
+-The byte counters and packet size extrema use IPv4 Total Length. Rates use the
++The columns are defined in one place, `FLOW_CSV_COLUMNS` and
++`flow_format_csv()` in `main/flow_table.c`, which `tools/flow_replay` also uses
++to run the same code on a pcap file on a PC. Besides the counts, sizes and rates,
++each row has TCP_FLAGS, SERVER_TCP_FLAGS, TCP_WIN_MAX_OUT, DURATION_IN,
++DURATION_OUT (last minus first packet time in each direction), MIN_TTL, MAX_TTL
++and the five NUM_PKTS_* packet-size counters. LONGEST_FLOW_PKT and
++SHORTEST_FLOW_PKT currently repeat MAX_IP_PKT_LEN and MIN_IP_PKT_LEN.
++
++The byte counters, packet size extrema and packet-size counters use IPv4 Total
++Length. Rates use the
+ whole observed flow duration, with zero for a zero-duration flow. These are
+ firmware definitions. Compare the output against the NF-ToN-IoT-v2 exporter
+ on the same capture before using it with a trained model.
+diff --git a/firmware/esp32s3_gateway/main/flow_table.c b/firmware/esp32s3_gateway/main/flow_table.c
+index 152b2de..2aef500 100644
+--- a/firmware/esp32s3_gateway/main/flow_table.c
++++ b/firmware/esp32s3_gateway/main/flow_table.c
+@@ -1,5 +1,55 @@
+ #include "flow_table.h"
+ 
++#include <inttypes.h>
++#include <stdio.h>
++
++const char FLOW_CSV_COLUMNS[] =
++    "L4_SRC_PORT,L4_DST_PORT,PROTOCOL,IN_BYTES,IN_PKTS,"
++    "OUT_BYTES,OUT_PKTS,FLOW_DURATION_MILLISECONDS,CLIENT_TCP_FLAGS,"
++    "LONGEST_FLOW_PKT,SHORTEST_FLOW_PKT,MIN_IP_PKT_LEN,MAX_IP_PKT_LEN,"
++    "TCP_WIN_MAX_IN,SRC_TO_DST_SECOND_BYTES,DST_TO_SRC_SECOND_BYTES,"
++    "SRC_TO_DST_AVG_THROUGHPUT,DST_TO_SRC_AVG_THROUGHPUT,"
++    "TCP_FLAGS,SERVER_TCP_FLAGS,TCP_WIN_MAX_OUT,DURATION_IN,DURATION_OUT,"
++    "MIN_TTL,MAX_TTL,NUM_PKTS_UP_TO_128_BYTES,NUM_PKTS_128_TO_256_BYTES,"
++    "NUM_PKTS_256_TO_512_BYTES,NUM_PKTS_512_TO_1024_BYTES,NUM_PKTS_1024_TO_1514_BYTES";
++
++static uint64_t direction_duration(const flow_direction_t *direction)
++{
++    return direction->packets ? direction->last_ms - direction->first_ms : 0;
++}
++
++int flow_format_csv(const packet_flow_t *flow, char *buffer, size_t size)
++{
++    uint64_t duration_ms = flow->last_ms - flow->first_ms;
++    double seconds = duration_ms / 1000.0;
++    double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
++    double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
++
++    return snprintf(buffer, size,
++        "%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64
++        ",%u,%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f"
++        ",%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%u,%u,%" PRIu32 ",%" PRIu32 ",%" PRIu32
++        ",%" PRIu32 ",%" PRIu32,
++        (unsigned)flow->key.src_port, (unsigned)flow->key.dst_port,
++        (unsigned)flow->key.protocol,
++        flow->forward.bytes, flow->forward.packets,
++        flow->reverse.bytes, flow->reverse.packets, duration_ms,
++        (unsigned)flow->forward.tcp_flags,
++        /* LONGEST/SHORTEST_FLOW_PKT repeat MAX/MIN_IP_PKT_LEN until the nProbe
++         * comparison shows how nProbe defines them (ML report, request 4). */
++        (unsigned)flow->max_ip, (unsigned)flow->min_ip,
++        (unsigned)flow->min_ip, (unsigned)flow->max_ip,
++        (unsigned)flow->forward.max_window,
++        forward_rate, reverse_rate, 8.0 * forward_rate, 8.0 * reverse_rate,
++        (unsigned)(flow->forward.tcp_flags | flow->reverse.tcp_flags),
++        (unsigned)flow->reverse.tcp_flags,
++        (unsigned)flow->reverse.max_window,
++        direction_duration(&flow->forward), direction_duration(&flow->reverse),
++        (unsigned)flow->min_ttl, (unsigned)flow->max_ttl,
++        flow->len_buckets[0], flow->len_buckets[1], flow->len_buckets[2],
++        flow->len_buckets[3], flow->len_buckets[4]);
++}
++
+ static bool same_key(flow_key_t a, flow_key_t b)
+ {
+     return a.src_ip == b.src_ip && a.dst_ip == b.dst_ip &&
+@@ -7,6 +57,17 @@ static bool same_key(flow_key_t a, flow_key_t b)
+            a.protocol == b.protocol;
+ }
+ 
++/* Bucket edges from the NetFlow v2 feature list: <=128, <=256, <=512, <=1024, <=1514.
++ * Lengths above 1514 (not possible for IPv4 on standard Ethernet) go to the last bucket. */
++static size_t len_bucket(uint16_t ip_length)
++{
++    if (ip_length <= 128) return 0;
++    if (ip_length <= 256) return 1;
++    if (ip_length <= 512) return 2;
++    if (ip_length <= 1024) return 3;
++    return 4;
++}
++
+ void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit)
+ {
+     for (size_t i = 0; i < FLOW_CAPACITY; ++i) {
+@@ -60,10 +121,17 @@ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flo
+             .used = true, .key = reverse ? reverse_key : key,
+             .first_ms = packet->time_ms, .last_ms = packet->time_ms,
+             .min_ip = packet->ip_length, .max_ip = packet->ip_length,
++            .min_ttl = packet->ttl, .max_ttl = packet->ttl,
+         };
+     }
+ 
+     flow_direction_t *direction = reverse ? &flow->reverse : &flow->forward;
++    if (direction->packets == 0) {
++        direction->first_ms = packet->time_ms;
++        direction->last_ms = packet->time_ms;
++    }
++    if (packet->time_ms < direction->first_ms) direction->first_ms = packet->time_ms;
++    if (packet->time_ms > direction->last_ms) direction->last_ms = packet->time_ms;
+     direction->packets++;
+     direction->bytes += packet->ip_length;
+     direction->tcp_flags |= packet->tcp_flags;
+@@ -74,6 +142,9 @@ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flo
+     if (packet->time_ms > flow->last_ms) flow->last_ms = packet->time_ms;
+     if (packet->ip_length < flow->min_ip) flow->min_ip = packet->ip_length;
+     if (packet->ip_length > flow->max_ip) flow->max_ip = packet->ip_length;
++    if (packet->ttl < flow->min_ttl) flow->min_ttl = packet->ttl;
++    if (packet->ttl > flow->max_ttl) flow->max_ttl = packet->ttl;
++    flow->len_buckets[len_bucket(packet->ip_length)]++;
+ 
+     if (key.protocol == 6 && (packet->tcp_flags & 0x04) != 0) {
+         emit(flow);
+diff --git a/firmware/esp32s3_gateway/main/flow_table.h b/firmware/esp32s3_gateway/main/flow_table.h
+index 317492b..19ba95e 100644
+--- a/firmware/esp32s3_gateway/main/flow_table.h
++++ b/firmware/esp32s3_gateway/main/flow_table.h
+@@ -7,6 +7,8 @@
+ #define FLOW_CAPACITY 32
+ #define FLOW_IDLE_MS 30000
+ #define FLOW_ACTIVE_MS 120000
++/* NUM_PKTS_UP_TO_128_BYTES ... NUM_PKTS_1024_TO_1514_BYTES, by IPv4 Total Length */
++#define FLOW_LEN_BUCKETS 5
+ 
+ typedef struct {
+     uint32_t src_ip, dst_ip;
+@@ -18,11 +20,12 @@ typedef struct {
+     flow_key_t key;
+     uint64_t time_ms;
+     uint16_t ip_length, tcp_window;
+-    uint8_t tcp_flags;
++    uint8_t tcp_flags, ttl;
+ } packet_metadata_t;
+ 
+ typedef struct {
+     uint64_t bytes, packets;
++    uint64_t first_ms, last_ms;     /* DURATION_IN / DURATION_OUT */
+     uint16_t max_window;
+     uint8_t tcp_flags;
+ } flow_direction_t;
+@@ -32,6 +35,8 @@ typedef struct {
+     flow_key_t key;
+     uint64_t first_ms, last_ms;
+     uint16_t min_ip, max_ip;
++    uint8_t min_ttl, max_ttl;
++    uint32_t len_buckets[FLOW_LEN_BUCKETS];
+     flow_direction_t forward, reverse;
+ } packet_flow_t;
+ 
+@@ -41,6 +46,11 @@ typedef struct {
+ 
+ typedef void (*flow_emit_fn)(const packet_flow_t *flow);
+ 
++/* CSV header and row shared by the firmware (packet_capture.c) and tools/flow_replay,
++ * so both always print the same columns in the same order. */
++extern const char FLOW_CSV_COLUMNS[];
++int flow_format_csv(const packet_flow_t *flow, char *buffer, size_t size);
++
+ bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet);
+ void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit);
+ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flow_emit_fn emit);
+diff --git a/firmware/esp32s3_gateway/main/packet_capture.c b/firmware/esp32s3_gateway/main/packet_capture.c
+index e2ef559..9934c05 100644
+--- a/firmware/esp32s3_gateway/main/packet_capture.c
++++ b/firmware/esp32s3_gateway/main/packet_capture.c
+@@ -28,22 +28,9 @@ static uint64_t time_ms(void)
+ 
+ static void emit_flow(const packet_flow_t *flow)
+ {
+-    uint64_t duration_ms = flow->last_ms - flow->first_ms;
+-    double seconds = duration_ms / 1000.0;
+-    double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
+-    double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
+-
+-    ESP_LOGI(TAG, "FLOW_CSV,%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64
+-             ",%" PRIu64 ",%" PRIu64 ",%u,%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f",
+-             (unsigned)flow->key.src_port, (unsigned)flow->key.dst_port,
+-             (unsigned)flow->key.protocol,
+-             flow->forward.bytes, flow->forward.packets,
+-             flow->reverse.bytes, flow->reverse.packets, duration_ms,
+-             (unsigned)flow->forward.tcp_flags,
+-             (unsigned)flow->max_ip, (unsigned)flow->min_ip,
+-             (unsigned)flow->min_ip, (unsigned)flow->max_ip,
+-             (unsigned)flow->forward.max_window,
+-             forward_rate, reverse_rate, 8.0 * forward_rate, 8.0 * reverse_rate);
++    char row[512];
++    flow_format_csv(flow, row, sizeof(row));
++    ESP_LOGI(TAG, "FLOW_CSV,%s", row);
+ }
+ 
+ static void enqueue(const packet_metadata_t *packet)
+@@ -90,11 +77,7 @@ static esp_err_t capture_tx(esp_eth_mac_t *mac, uint8_t *buffer, uint32_t length
+ static void capture_task(void *context)
+ {
+     (void)context;
+-    ESP_LOGI(TAG, "FLOW_COLUMNS,L4_SRC_PORT,L4_DST_PORT,PROTOCOL,IN_BYTES,IN_PKTS,"
+-             "OUT_BYTES,OUT_PKTS,FLOW_DURATION_MILLISECONDS,CLIENT_TCP_FLAGS,"
+-             "LONGEST_FLOW_PKT,SHORTEST_FLOW_PKT,MIN_IP_PKT_LEN,MAX_IP_PKT_LEN,"
+-             "TCP_WIN_MAX_IN,SRC_TO_DST_SECOND_BYTES,DST_TO_SRC_SECOND_BYTES,"
+-             "SRC_TO_DST_AVG_THROUGHPUT,DST_TO_SRC_AVG_THROUGHPUT");
++    ESP_LOGI(TAG, "FLOW_COLUMNS,%s", FLOW_CSV_COLUMNS);
+     uint64_t last_check = time_ms();
+     while (true) {
+         packet_metadata_t packet;
+@@ -121,7 +104,7 @@ esp_err_t packet_capture_start(esp_eth_handle_t handle, esp_eth_mac_t *mac, esp_
+         return ESP_ERR_NO_MEM;
+     }
+     TaskHandle_t task;
+-    if (xTaskCreate(capture_task, "netflow", 4096, NULL, 5, &task) != pdPASS) {
++    if (xTaskCreate(capture_task, "netflow", 6144, NULL, 5, &task) != pdPASS) {
+         vQueueDelete(s_packets);
+         return ESP_ERR_NO_MEM;
+     }
+diff --git a/firmware/esp32s3_gateway/main/packet_parser.c b/firmware/esp32s3_gateway/main/packet_parser.c
+index cb0b966..fccd47e 100644
+--- a/firmware/esp32s3_gateway/main/packet_parser.c
++++ b/firmware/esp32s3_gateway/main/packet_parser.c
+@@ -41,6 +41,7 @@ bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet
+         .key = { .src_ip = read_be32(ip + 12), .dst_ip = read_be32(ip + 16),
+                  .protocol = ip[9] },
+         .ip_length = total,
++        .ttl = ip[8],
+     };
+     const uint8_t *transport = ip + ip_header;
+     size_t transport_length = total - ip_header;
+diff --git a/tools/flow_replay/README.md b/tools/flow_replay/README.md
+index 869b8d0..315d035 100644
+--- a/tools/flow_replay/README.md
++++ b/tools/flow_replay/README.md
+@@ -2,8 +2,8 @@
+ 
+ `flow_replay` compiles the gateway firmware's own `packet_parser.c` and `flow_table.c`
+ (unchanged, from `firmware/esp32s3_gateway/main/`) into a PC program that reads a pcap
+-file and prints one line per flow, with the same columns as the `FLOW_CSV` log of
+-`packet_capture.c`. Running it and nProbe on the same pcap shows, column by column,
++file and prints one line per flow, with the same columns as the `FLOW_CSV` log on the
++device: both call `flow_format_csv()` in `flow_table.c`. Running it and nProbe on the same pcap shows, column by column,
+ where the firmware's feature definitions differ from the ones behind NF-ToN-IoT-v2.
+ 
+ Why on a PC instead of replaying the pcap into the board: both tools see exactly the
+@@ -15,7 +15,7 @@ definitions, not from network timing. The board is then checked once against
+ 
+ | File | Purpose |
+ |---|---|
+-| `flow_replay.c` | pcap reader + `emit_flow` copy; links the firmware flow code |
++| `flow_replay.c` | pcap reader; links the firmware flow code and its CSV formatter |
+ | `Makefile` | builds `flow_replay` with gcc (Linux, WSL, or MinGW on Windows) |
+ | `make_test_pcap.py` | synthetic known-answer pcap (needs `pip install scapy`) |
+ | `compare_flows.py` | per-flow comparison with an nProbe dump (Python 3, no packages) |
+@@ -45,9 +45,13 @@ Check the exact flags with `nprobe --help` for the installed version:
+ nprobe -i capture.pcap -n none -d 30 -t 120 \
+   -T "%IPV4_SRC_ADDR %IPV4_DST_ADDR %FLOW_START_MILLISECONDS %L4_SRC_PORT %L4_DST_PORT \
+       %PROTOCOL %IN_BYTES %IN_PKTS %OUT_BYTES %OUT_PKTS %FLOW_DURATION_MILLISECONDS \
+-      %DURATION_IN %DURATION_OUT %CLIENT_TCP_FLAGS %LONGEST_FLOW_PKT %SHORTEST_FLOW_PKT \
+-      %MIN_IP_PKT_LEN %MAX_IP_PKT_LEN %TCP_WIN_MAX_IN %SRC_TO_DST_SECOND_BYTES \
+-      %DST_TO_SRC_SECOND_BYTES %SRC_TO_DST_AVG_THROUGHPUT %DST_TO_SRC_AVG_THROUGHPUT" \
++      %DURATION_IN %DURATION_OUT %TCP_FLAGS %CLIENT_TCP_FLAGS %SERVER_TCP_FLAGS \
++      %LONGEST_FLOW_PKT %SHORTEST_FLOW_PKT %MIN_IP_PKT_LEN %MAX_IP_PKT_LEN \
++      %TCP_WIN_MAX_IN %TCP_WIN_MAX_OUT %MIN_TTL %MAX_TTL \
++      %SRC_TO_DST_SECOND_BYTES %DST_TO_SRC_SECOND_BYTES \
++      %SRC_TO_DST_AVG_THROUGHPUT %DST_TO_SRC_AVG_THROUGHPUT \
++      %NUM_PKTS_UP_TO_128_BYTES %NUM_PKTS_128_TO_256_BYTES %NUM_PKTS_256_TO_512_BYTES \
++      %NUM_PKTS_512_TO_1024_BYTES %NUM_PKTS_1024_TO_1514_BYTES" \
+   -P nprobe_out/ --dump-format t
+ nprobe -v    # record the version and the full command line (ML report, request 7)
+ ```
+@@ -75,11 +79,13 @@ python make_test_pcap.py test_flows.pcap
+ 
+ Expected: 30 frames, 24 accepted, 6 rejected (2 ICMP, 1 IPv6, 3 fragments), 4 flows.
+ For the TCP session (port 40002): IN_BYTES 440 in 6 packets, OUT_BYTES 1120 in 3,
+-FLOW_DURATION_MILLISECONDS 104, CLIENT_TCP_FLAGS 27 (FIN|SYN|PSH|ACK).
++FLOW_DURATION_MILLISECONDS 104, DURATION_IN 104, DURATION_OUT 100,
++CLIENT_TCP_FLAGS and SERVER_TCP_FLAGS 27 (FIN|SYN|PSH|ACK), TCP_WIN_MAX_OUT 65160,
++MIN_TTL 64, MAX_TTL 128, packet-size buckets 7 / 1 / 0 / 0 / 1.
+ The 0.5 ms UDP flow (port 50001) has duration 0 and all four rates 0.
+ 
+-## Keep in sync
++## Adding a column
+ 
+-`emit_flow()` here is a copy of the one in `packet_capture.c` (with three extra
+-columns). If the firmware output changes, change both, or move the formatting into
+-a shared function in `flow_table.c`.
++Add it to `FLOW_CSV_COLUMNS` and `flow_format_csv()` in
++`firmware/esp32s3_gateway/main/flow_table.c`. The device and `flow_replay` both pick
++it up; nothing in this folder needs to change.
+diff --git a/tools/flow_replay/flow_replay.c b/tools/flow_replay/flow_replay.c
+index a8eb04d..dd084f7 100644
+--- a/tools/flow_replay/flow_replay.c
++++ b/tools/flow_replay/flow_replay.c
+@@ -3,7 +3,8 @@
+  *
+  * It compiles the firmware's own packet_parser.c and flow_table.c unchanged,
+  * feeds them the packets of a capture with the capture's timestamps, and prints
+- * one CSV line per flow with the same columns as FLOW_CSV in packet_capture.c.
++ * one CSV line per flow with the same columns as FLOW_CSV on the device
++ * (both use flow_format_csv() from flow_table.c).
+  * Flows still open at the end of the file are flushed, as nProbe does.
+  *
+  * Extra leading columns (not in the firmware log) are added so that flows can
+@@ -36,29 +37,16 @@ static void print_ip(uint32_t ip)
+     printf("%u.%u.%u.%u", ip >> 24, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff);
+ }
+ 
+-/* Keep this in step with emit_flow() in firmware/esp32s3_gateway/main/packet_capture.c */
++/* Same row as FLOW_CSV on the device (flow_format_csv in flow_table.c), with three
++ * leading columns for matching against nProbe. */
+ static void emit_flow(const packet_flow_t *flow)
+ {
+-    uint64_t duration_ms = flow->last_ms - flow->first_ms;
+-    double seconds = duration_ms / 1000.0;
+-    double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
+-    double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
+-
++    char row[512];
++    flow_format_csv(flow, row, sizeof(row));
+     print_ip(flow->key.src_ip);
+     putchar(',');
+     print_ip(flow->key.dst_ip);
+-    printf(",%" PRIu64, flow->first_ms);
+-    printf(",%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64
+-           ",%" PRIu64 ",%" PRIu64 ",%u,%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f\n",
+-           (unsigned)flow->key.src_port, (unsigned)flow->key.dst_port,
+-           (unsigned)flow->key.protocol,
+-           flow->forward.bytes, flow->forward.packets,
+-           flow->reverse.bytes, flow->reverse.packets, duration_ms,
+-           (unsigned)flow->forward.tcp_flags,
+-           (unsigned)flow->max_ip, (unsigned)flow->min_ip,
+-           (unsigned)flow->min_ip, (unsigned)flow->max_ip,
+-           (unsigned)flow->forward.max_window,
+-           forward_rate, reverse_rate, 8.0 * forward_rate, 8.0 * reverse_rate);
++    printf(",%" PRIu64 ",%s\n", flow->first_ms, row);
+     s_flow_count++;
+ }
+ 
+@@ -98,12 +86,7 @@ int main(int argc, char **argv)
+         return 1;
+     }
+ 
+-    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,"
+-           "L4_SRC_PORT,L4_DST_PORT,PROTOCOL,IN_BYTES,IN_PKTS,"
+-           "OUT_BYTES,OUT_PKTS,FLOW_DURATION_MILLISECONDS,CLIENT_TCP_FLAGS,"
+-           "LONGEST_FLOW_PKT,SHORTEST_FLOW_PKT,MIN_IP_PKT_LEN,MAX_IP_PKT_LEN,"
+-           "TCP_WIN_MAX_IN,SRC_TO_DST_SECOND_BYTES,DST_TO_SRC_SECOND_BYTES,"
+-           "SRC_TO_DST_AVG_THROUGHPUT,DST_TO_SRC_AVG_THROUGHPUT\n");
++    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,%s\n", FLOW_CSV_COLUMNS);
+ 
+     static uint8_t frame[MAX_SNAP];
+     unsigned long frames = 0, parsed = 0;
+diff --git a/tools/flow_replay/make_test_pcap.py b/tools/flow_replay/make_test_pcap.py
+index a16a832..7ba22d4 100644
+--- a/tools/flow_replay/make_test_pcap.py
++++ b/tools/flow_replay/make_test_pcap.py
+@@ -45,7 +45,7 @@ for i in range(6):
+     pkts.append(at(eth(IP(src=SRV, dst=C) / UDP(sport=1883, dport=50002) / Raw(b"y" * 20)), 1.010 + i))
+ 
+ # 4. complete TCP session
+-s, d = dict(src=A, dst=SRV), dict(src=SRV, dst=A)
++s, d = dict(src=A, dst=SRV), dict(src=SRV, dst=A, ttl=128)   # server TTL differs: MIN_TTL 64, MAX_TTL 128
+ cp, sp = 40002, 80
+ tcp = [
+     (s, "S", 64240, b"", 2.000),
