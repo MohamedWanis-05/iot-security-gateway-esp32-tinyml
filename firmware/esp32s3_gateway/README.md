@@ -32,7 +32,16 @@ To check both directions, connect a wired host to the gateway and open a TCP
 connection to `192.168.50.1:5006`. Send a short message, close the connection,
 and check for nonzero packet counts in both directions after the idle timeout.
 
-The byte counters and packet size extrema use IPv4 Total Length. Rates use the
+The columns are defined in one place, `FLOW_CSV_COLUMNS` and
+`flow_format_csv()` in `main/flow_table.c`, which `tools/flow_replay` also uses
+to run the same code on a pcap file on a PC. Besides the counts, sizes and rates,
+each row has TCP_FLAGS, SERVER_TCP_FLAGS, TCP_WIN_MAX_OUT, DURATION_IN,
+DURATION_OUT (last minus first packet time in each direction), MIN_TTL, MAX_TTL
+and the five NUM_PKTS_* packet-size counters. LONGEST_FLOW_PKT and
+SHORTEST_FLOW_PKT currently repeat MAX_IP_PKT_LEN and MIN_IP_PKT_LEN.
+
+The byte counters, packet size extrema and packet-size counters use IPv4 Total
+Length. Rates use the
 whole observed flow duration, with zero for a zero-duration flow. These are
 firmware definitions. Compare the output against the NF-ToN-IoT-v2 exporter
 on the same capture before using it with a trained model.

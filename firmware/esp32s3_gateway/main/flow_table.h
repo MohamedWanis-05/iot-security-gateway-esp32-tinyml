@@ -7,6 +7,8 @@
 #define FLOW_CAPACITY 32
 #define FLOW_IDLE_MS 30000
 #define FLOW_ACTIVE_MS 120000
+/* NUM_PKTS_UP_TO_128_BYTES ... NUM_PKTS_1024_TO_1514_BYTES, by IPv4 Total Length */
+#define FLOW_LEN_BUCKETS 5
 
 typedef struct {
     uint32_t src_ip, dst_ip;
@@ -18,11 +20,12 @@ typedef struct {
     flow_key_t key;
     uint64_t time_ms;
     uint16_t ip_length, tcp_window;
-    uint8_t tcp_flags;
+    uint8_t tcp_flags, ttl;
 } packet_metadata_t;
 
 typedef struct {
     uint64_t bytes, packets;
+    uint64_t first_ms, last_ms;     /* DURATION_IN / DURATION_OUT */
     uint16_t max_window;
     uint8_t tcp_flags;
 } flow_direction_t;
@@ -32,6 +35,8 @@ typedef struct {
     flow_key_t key;
     uint64_t first_ms, last_ms;
     uint16_t min_ip, max_ip;
+    uint8_t min_ttl, max_ttl;
+    uint32_t len_buckets[FLOW_LEN_BUCKETS];
     flow_direction_t forward, reverse;
 } packet_flow_t;
 
@@ -40,6 +45,11 @@ typedef struct {
 } flow_table_t;
 
 typedef void (*flow_emit_fn)(const packet_flow_t *flow);
+
+/* CSV header and row shared by the firmware (packet_capture.c) and tools/flow_replay,
+ * so both always print the same columns in the same order. */
+extern const char FLOW_CSV_COLUMNS[];
+int flow_format_csv(const packet_flow_t *flow, char *buffer, size_t size);
 
 bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet);
 void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit);

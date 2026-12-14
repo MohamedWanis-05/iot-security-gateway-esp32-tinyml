@@ -28,22 +28,9 @@ static uint64_t time_ms(void)
 
 static void emit_flow(const packet_flow_t *flow)
 {
-    uint64_t duration_ms = flow->last_ms - flow->first_ms;
-    double seconds = duration_ms / 1000.0;
-    double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
-    double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
-
-    ESP_LOGI(TAG, "FLOW_CSV,%u,%u,%u,%" PRIu64 ",%" PRIu64 ",%" PRIu64
-             ",%" PRIu64 ",%" PRIu64 ",%u,%u,%u,%u,%u,%u,%.6f,%.6f,%.6f,%.6f",
-             (unsigned)flow->key.src_port, (unsigned)flow->key.dst_port,
-             (unsigned)flow->key.protocol,
-             flow->forward.bytes, flow->forward.packets,
-             flow->reverse.bytes, flow->reverse.packets, duration_ms,
-             (unsigned)flow->forward.tcp_flags,
-             (unsigned)flow->max_ip, (unsigned)flow->min_ip,
-             (unsigned)flow->min_ip, (unsigned)flow->max_ip,
-             (unsigned)flow->forward.max_window,
-             forward_rate, reverse_rate, 8.0 * forward_rate, 8.0 * reverse_rate);
+    char row[512];
+    flow_format_csv(flow, row, sizeof(row));
+    ESP_LOGI(TAG, "FLOW_CSV,%s", row);
 }
 
 static void enqueue(const packet_metadata_t *packet)
@@ -90,11 +77,7 @@ static esp_err_t capture_tx(esp_eth_mac_t *mac, uint8_t *buffer, uint32_t length
 static void capture_task(void *context)
 {
     (void)context;
-    ESP_LOGI(TAG, "FLOW_COLUMNS,L4_SRC_PORT,L4_DST_PORT,PROTOCOL,IN_BYTES,IN_PKTS,"
-             "OUT_BYTES,OUT_PKTS,FLOW_DURATION_MILLISECONDS,CLIENT_TCP_FLAGS,"
-             "LONGEST_FLOW_PKT,SHORTEST_FLOW_PKT,MIN_IP_PKT_LEN,MAX_IP_PKT_LEN,"
-             "TCP_WIN_MAX_IN,SRC_TO_DST_SECOND_BYTES,DST_TO_SRC_SECOND_BYTES,"
-             "SRC_TO_DST_AVG_THROUGHPUT,DST_TO_SRC_AVG_THROUGHPUT");
+    ESP_LOGI(TAG, "FLOW_COLUMNS,%s", FLOW_CSV_COLUMNS);
     uint64_t last_check = time_ms();
     while (true) {
         packet_metadata_t packet;
@@ -121,7 +104,7 @@ esp_err_t packet_capture_start(esp_eth_handle_t handle, esp_eth_mac_t *mac, esp_
         return ESP_ERR_NO_MEM;
     }
     TaskHandle_t task;
-    if (xTaskCreate(capture_task, "netflow", 4096, NULL, 5, &task) != pdPASS) {
+    if (xTaskCreate(capture_task, "netflow", 6144, NULL, 5, &task) != pdPASS) {
         vQueueDelete(s_packets);
         return ESP_ERR_NO_MEM;
     }

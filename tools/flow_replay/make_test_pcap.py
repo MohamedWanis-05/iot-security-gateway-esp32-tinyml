@@ -45,7 +45,7 @@ for i in range(6):
     pkts.append(at(eth(IP(src=SRV, dst=C) / UDP(sport=1883, dport=50002) / Raw(b"y" * 20)), 1.010 + i))
 
 # 4. complete TCP session
-s, d = dict(src=A, dst=SRV), dict(src=SRV, dst=A)
+s, d = dict(src=A, dst=SRV), dict(src=SRV, dst=A, ttl=128)   # server TTL differs: MIN_TTL 64, MAX_TTL 128
 cp, sp = 40002, 80
 tcp = [
     (s, "S", 64240, b"", 2.000),
