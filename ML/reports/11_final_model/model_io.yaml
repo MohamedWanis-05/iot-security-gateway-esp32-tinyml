@@ -1,0 +1,157 @@
+spec_version: '1.0'
+spec_file: configs/feature_spec_v1.yaml
+created_utc: '2026-12-15T01:09:40+00:00'
+architecture:
+  hidden:
+  - 32
+  - 16
+  activation: relu
+  output: sigmoid
+  params: 1345
+  seed: 0
+  epochs: 21
+training:
+  rows: 16417132
+  holdout_rows: 1825179
+  labels: label_v1
+  excluded: dns_noise
+  class_weight: balanced
+inputs:
+- index: 0
+  name: log1p_IN_BYTES
+  mean: 4.9432783126831055
+  std: 1.2040812969207764
+- index: 1
+  name: log1p_IN_PKTS
+  mean: 1.022122859954834
+  std: 0.5360965728759766
+- index: 2
+  name: log1p_OUT_BYTES
+  mean: 2.6290314197540283
+  std: 2.7577602863311768
+- index: 3
+  name: log1p_OUT_PKTS
+  mean: 0.5734463930130005
+  std: 0.6950883865356445
+- index: 4
+  name: log1p_FLOW_DURATION_MILLISECONDS
+  mean: 1.7420189380645752
+  std: 2.059626340866089
+- index: 5
+  name: log1p_DURATION_IN
+  mean: 1.0545426607131958
+  std: 2.2013418674468994
+- index: 6
+  name: log1p_DURATION_OUT
+  mean: 0.8674221634864807
+  std: 2.002314805984497
+- index: 7
+  name: L4_DST_PORT_well_known
+  mean: 0.0
+  std: 1.0
+- index: 8
+  name: L4_DST_PORT_registered
+  mean: 0.0
+  std: 1.0
+- index: 9
+  name: L4_DST_PORT_ephemeral
+  mean: 0.0
+  std: 1.0
+- index: 10
+  name: CLIENT_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 11
+  name: CLIENT_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 12
+  name: CLIENT_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 13
+  name: CLIENT_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 14
+  name: CLIENT_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 15
+  name: CLIENT_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 16
+  name: SERVER_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 17
+  name: SERVER_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 18
+  name: SERVER_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 19
+  name: SERVER_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 20
+  name: SERVER_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 21
+  name: SERVER_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 22
+  name: TCP_WIN_MAX_IN_scaled
+  mean: 0.15696582198143005
+  std: 0.2009243369102478
+- index: 23
+  name: TCP_WIN_MAX_OUT_scaled
+  mean: 0.15344417095184326
+  std: 0.2767292261123657
+standardise: x_std = (x_transformed - mean) / std; binary inputs have mean 0, std
+  1
+output: attack score in [0, 1]; Attack if score > threshold
+thresholds:
+  fpr_0.01: 0.5514509081840515
+  fpr_0.005: 0.8805596828460693
+default_threshold: fpr_0.01
+val_metrics:
+  fpr_0.01:
+    clean:
+      recall: 0.9855
+      precision: 0.99423
+      f1: 0.98985
+      fpr: 0.01
+    with_dns:
+      recall: 0.90615
+      precision: 0.99423
+      f1: 0.94815
+      fpr: 0.01
+    excl_relabelled:
+      recall: 0.97394
+      precision: 0.98955
+      f1: 0.98168
+      fpr: 0.01
+    dns_noise_scored_attack: 0.0
+  fpr_0.005:
+    clean:
+      recall: 0.9478
+      precision: 0.99699
+      f1: 0.97178
+      fpr: 0.005
+    with_dns:
+      recall: 0.87149
+      precision: 0.99699
+      f1: 0.93002
+      fpr: 0.005
+    excl_relabelled:
+      recall: 0.90619
+      precision: 0.99436
+      f1: 0.94823
+      fpr: 0.005
+    dns_noise_scored_attack: 0.0

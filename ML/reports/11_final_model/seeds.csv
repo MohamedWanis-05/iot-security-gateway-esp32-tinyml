@@ -1,0 +1,4 @@
+seed,epochs,early_stopped,recall@1%,precision@1%,fpr,seconds
+0,21,True,0.9855,0.99423,0.01,141
+1,29,True,0.98549,0.99429,0.0099,182
+2,21,True,0.98514,0.99423,0.01,118
