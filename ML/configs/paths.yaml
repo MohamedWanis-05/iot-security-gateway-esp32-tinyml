@@ -1,0 +1,12 @@
+# All paths are relative to the ML\ folder unless you write an absolute path.
+# If the dataset lives outside ML\data\raw, put its absolute folder here, e.g.
+#   raw_data: "D:/datasets/NF-ToN-IoT-v3"
+paths:
+  raw_data: data/raw
+  interim_data: data/interim
+  processed_data: data/processed
+  reports: reports
+  figures: reports/figures
+  models: artifacts/models
+  deploy: artifacts/deploy
+  experiments: experiments

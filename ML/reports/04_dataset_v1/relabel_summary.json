@@ -1,0 +1,12 @@
+{
+  "rows": 27520260,
+  "relabelled_rows": 7306907,
+  "label_counts_original": {
+    "benign": 16792214,
+    "attack": 10728046
+  },
+  "label_counts_v1": {
+    "benign": 9485307,
+    "attack": 18034953
+  }
+}

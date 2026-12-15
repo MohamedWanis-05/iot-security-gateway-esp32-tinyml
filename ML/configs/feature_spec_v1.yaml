@@ -1,0 +1,75 @@
+# EdgeSentinel feature specification v1.0 - model features FROZEN 2026-12-14 (Zahraa), for the 17 Dec 2026 freeze.
+# Single source of truth for: firmware flow export (C header) and training loader (Python).
+# Owner: ML. Implemented by: Embedded (firmware). Codegen: SW-1.
+# Status: feature LIST and TRANSFORMS frozen. flow_definition values still need Embedded confirmation (open_questions).
+#
+# Evidence (ML/reports): 03_spec_analysis (ceilings), 06_ablation (HGB groups), 07_mlp_ablation/clean (MLP, 3 seeds),
+# 10_clean_compare (HGB vs MLP on clean labels). Clean val, 32-16 MLP, recall at 1% FPR:
+#   all 32 features (47 inputs) 0.9849 | core 12 features (24 inputs) 0.9882 | core + IAT (32 inputs) 0.9897
+#   IAT gain 0.15 pt < core seed spread 0.46 pt; no feature set helps mitm (~0.55) or ransomware (~0.4).
+# Previous draft: feature_spec_v0.yaml (32 features), kept for reference only.
+
+spec_version: "1.0"
+dataset: NF-ToN-IoT-v3 (UQ NetFlow v3, 53 features)
+model_task: binary  # 0 = benign, 1 = attack
+
+flow_definition:          # must match how the dataset was exported (nProbe)
+  key: [IPV4_SRC_ADDR, IPV4_DST_ADDR, L4_SRC_PORT, L4_DST_PORT, PROTOCOL]   # flow key only, never model input
+  direction: "IN = client -> server, client = sender of the first packet of the flow"
+  active_timeout_s: 120   # inferred from dataset: max FLOW_DURATION_MILLISECONDS = 120,999 ms
+  idle_timeout_s: 60      # inferred from dataset: max inter-arrival time ~ 60,000 ms
+  export_on: [idle_timeout, active_timeout, tcp_fin_or_rst, table_eviction]   # Embedded to confirm
+  time_unit: ms           # integer milliseconds
+  bytes: "IP bytes (IP header + payload, no Ethernet/802.11 header)"
+
+# Order below = model input order. Do not reorder. 12 raw features -> 24 model inputs.
+features:
+  # ---- volume (4 inputs)
+  - {name: IN_BYTES,  unit: bytes,   type: uint32, def: "sum of IP lengths, client->server", transform: log1p}
+  - {name: IN_PKTS,   unit: packets, type: uint32, def: "packets client->server",            transform: log1p}
+  - {name: OUT_BYTES, unit: bytes,   type: uint32, def: "sum of IP lengths, server->client", transform: log1p}
+  - {name: OUT_PKTS,  unit: packets, type: uint32, def: "packets server->client",            transform: log1p}
+  # ---- time (3 inputs)
+  - {name: FLOW_DURATION_MILLISECONDS, unit: ms, type: uint32, def: "last packet time - first packet time, both directions", transform: log1p}
+  - {name: DURATION_IN,  unit: ms, type: uint32, def: "last - first packet time, client->server only (0 if one packet)", transform: log1p}
+  - {name: DURATION_OUT, unit: ms, type: uint32, def: "last - first packet time, server->client only (0 if none or one packet); IN and OUT overlap, they do not sum to the flow duration", transform: log1p}
+  # ---- destination port bucket (3 inputs, one-hot)
+  - {name: L4_DST_PORT, type: uint16, def: "server port (0 for ICMP and other port-less protocols)", transform: {bucket: {well_known: [0, 1023], registered: [1024, 49151], ephemeral: [49152, 65535]}, one_hot: true}}
+  # ---- TCP (12 + 2 inputs); all zero for non-TCP flows
+  - {name: CLIENT_TCP_FLAGS, type: uint8, def: "bitwise OR of TCP flags of all client->server packets", transform: {bits: [FIN, SYN, RST, PSH, ACK, URG]}}
+  - {name: SERVER_TCP_FLAGS, type: uint8, def: "bitwise OR of TCP flags of all server->client packets", transform: {bits: [FIN, SYN, RST, PSH, ACK, URG]}}
+  - {name: TCP_WIN_MAX_IN,  unit: bytes, type: uint16, def: "max raw TCP window header field, client->server (no window scaling applied)", transform: scale_max_65535}
+  - {name: TCP_WIN_MAX_OUT, unit: bytes, type: uint16, def: "max raw TCP window header field, server->client (no window scaling applied)", transform: scale_max_65535}
+
+# Transforms: log1p(x) = ln(1 + x) in float32; bits = 1.0 if flag set else 0.0; bucket = 1.0 for the bucket containing
+# the value (inclusive bounds) else 0.0; scale_max_65535 = x / 65535.
+# After the transforms every non-binary input is standardised: x' = (x - mean) / std, mean/std fitted on TRAIN only
+# and shipped with each model artifact (artifacts/deploy/model_io.yaml), not stored here.
+
+training_data:   # how the labels used with this spec were built (ML side only, no firmware impact)
+  file: data/processed/flows_v1.parquet
+  label: label_v1
+  relabel: "7,306,907 nmap SYN probes from attacker IPs .30/.31/.32 labelled Benign -> Attack/scanning (decided 2026-12-14)"
+  exclude: "dns_noise = label_v1 = 1 AND PROTOCOL = 17 AND L4_DST_PORT = 53 AND attack_v1 != 'mitm' (1,454,120 rows, decided 2026-12-14)"
+  split: "70/15/15 by time within each attack class and within each benign UTC day"
+
+excluded:
+  - {names: [IPV4_SRC_ADDR, IPV4_DST_ADDR], reason: "flow key only; identifies testbed machines"}
+  - {names: [L4_SRC_PORT], reason: "ephemeral, acts as a shortcut"}
+  - {names: [MIN_TTL, MAX_TTL], reason: "identify testbed machines"}
+  - {names: [FLOW_START_MILLISECONDS, FLOW_END_MILLISECONDS], reason: "timestamps; used only for the split"}
+  - {names: [L7_PROTO, DNS_QUERY_ID, DNS_QUERY_TYPE, DNS_TTL_ANSWER, FTP_COMMAND_RET_CODE], reason: "payload parsing too costly on ESP32"}
+  - {names: [RETRANSMITTED_IN_BYTES, RETRANSMITTED_IN_PKTS, RETRANSMITTED_OUT_BYTES, RETRANSMITTED_OUT_PKTS], reason: "needs TCP sequence tracking"}
+  - {names: [ICMP_TYPE, ICMP_IPV4_TYPE], reason: "no gain in separability ceiling (step 2.1)"}
+  - {names: [MAX_IP_PKT_LEN, TCP_FLAGS, MIN_IP_PKT_LEN], reason: "exact duplicates or derivable from other fields (step 2.4)"}
+  - {names: [PROTOCOL], reason: "no gain in HGB or MLP ablation; TCP-ness already visible in flags/window (step 3.2, 3.4)"}
+  - {names: [LONGEST_FLOW_PKT, SHORTEST_FLOW_PKT], reason: "no gain (steps 3.2, 3.4, 3.5)"}
+  - {names: [NUM_PKTS_UP_TO_128_BYTES, NUM_PKTS_128_TO_256_BYTES, NUM_PKTS_256_TO_512_BYTES, NUM_PKTS_512_TO_1024_BYTES, NUM_PKTS_1024_TO_1514_BYTES], reason: "no gain (step 3.2)"}
+  - {names: [SRC_TO_DST_SECOND_BYTES, DST_TO_SRC_SECOND_BYTES, SRC_TO_DST_AVG_THROUGHPUT, DST_TO_SRC_AVG_THROUGHPUT], reason: "no gain (step 3.2); nProbe formulas also unclear"}
+  - {names: [SRC_TO_DST_IAT_MIN, SRC_TO_DST_IAT_MAX, SRC_TO_DST_IAT_AVG, SRC_TO_DST_IAT_STDDEV, DST_TO_SRC_IAT_MIN, DST_TO_SRC_IAT_MAX, DST_TO_SRC_IAT_AVG, DST_TO_SRC_IAT_STDDEV], reason: "+0.15 pt, inside seed noise; no help for mitm/ransomware (step 3.10, decided 2026-12-14)"}
+
+open_questions:   # flow definition only; the feature list is frozen
+  - "Embedded: confirm timeouts 120 s / 60 s and export triggers"
+  - "Embedded: confirm IN = client->server, client = first packet seen, and bytes = IP length"
+  - "NS-1: confirm the L0 rate/fan-out rules need none of the excluded fields"
+  - "SW-1: is this YAML layout usable by the code generator?"

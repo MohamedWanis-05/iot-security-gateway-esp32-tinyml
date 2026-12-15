@@ -1,0 +1,5 @@
+variant,seed,raw_features,inputs,params,epochs,early_stopped,hidden,all_recall@fpr0.5%,novel_recall@fpr0.5%,novel_fpr@fpr0.5%,excl_relab_recall@fpr0.5%,excl_relab_fpr@fpr0.5%,all_recall@fpr1.0%,novel_recall@fpr1.0%,novel_fpr@fpr1.0%,excl_relab_recall@fpr1.0%,excl_relab_fpr@fpr1.0%
+full,0,32,47,14465,8,True,128-64,0.91111,0.76204,0.00976,0.8499,0.005,0.9495,0.92499,0.01592,0.91473,0.0099
+full,1,32,47,14465,8,True,128-64,0.92486,0.83418,0.00981,0.87314,0.005,0.95147,0.93339,0.01639,0.91805,0.01
+core,0,12,24,11521,12,True,128-64,0.93542,0.88737,0.01098,0.89094,0.00499,0.95009,0.93086,0.01609,0.91572,0.01
+core,1,12,24,11521,10,True,128-64,0.93909,0.90668,0.01145,0.89714,0.005,0.95017,0.93283,0.01765,0.91586,0.01

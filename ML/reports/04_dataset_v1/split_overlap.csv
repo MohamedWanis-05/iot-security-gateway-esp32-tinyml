@@ -1,0 +1,3 @@
+split,rows,pct_vector_seen_in_train,pct_benign_seen,pct_attack_seen
+val,4128040,85.12,88.35,83.41
+test,4128031,85.22,87.07,84.25
