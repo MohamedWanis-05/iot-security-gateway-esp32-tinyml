@@ -1,0 +1,83 @@
+# EdgeSentinel feature specification - DRAFT v0.1 (proposal for the 17 Dec 2026 freeze)
+# Single source of truth for: firmware flow export (C header) and training loader (Python).
+# Owner: ML (with Embedded). Codegen: SW-1. Status: DRAFT - not frozen.
+#
+# Evidence: ML/reports/02_validation, 03_spec_analysis (per-flow separability ceilings), 04_dataset_v1.
+# "firmware" status values: exported | stored_not_exported | easy | new | unknown  (to be confirmed by Embedded)
+
+spec_version: "0.1-draft"
+dataset: NF-ToN-IoT-v3 (UQ NetFlow v3, 53 features)
+model_task: binary  # 0 = benign, 1 = attack (labels: label_v1 in flows_v1.parquet)
+
+flow_definition:          # must match how the dataset was exported (nProbe), see notes
+  key: [IPV4_SRC_ADDR, IPV4_DST_ADDR, L4_SRC_PORT, L4_DST_PORT, PROTOCOL]   # flow key only, never model input
+  direction: "IN / src_to_dst = client -> server, client = sender of the first packet"
+  active_timeout_s: 120   # inferred: max FLOW_DURATION_MILLISECONDS = 120,999 ms
+  idle_timeout_s: 60      # inferred: max inter-arrival time ~ 60,000 ms
+  export_on: [idle_timeout, active_timeout, tcp_fin_or_rst, table_eviction]   # Embedded to confirm
+  time_unit: ms           # durations and inter-arrival times, integers (dataset stores integers)
+
+# Order below = model input order. Do not reorder after freeze.
+features:
+  # ---- volume
+  - {name: IN_BYTES,  unit: bytes,   type: uint32, def: "IP bytes client->server",  transform: log1p, firmware: exported}
+  - {name: IN_PKTS,   unit: packets, type: uint32, def: "packets client->server",   transform: log1p, firmware: exported}
+  - {name: OUT_BYTES, unit: bytes,   type: uint32, def: "IP bytes server->client",  transform: log1p, firmware: exported}
+  - {name: OUT_PKTS,  unit: packets, type: uint32, def: "packets server->client",   transform: log1p, firmware: exported}
+  # ---- time
+  - {name: FLOW_DURATION_MILLISECONDS, unit: ms, type: uint32, def: "last packet time - first packet time", transform: log1p, firmware: exported}
+  - {name: DURATION_IN,  unit: ms, type: uint32, def: "client->server stream duration", transform: log1p, firmware: easy}
+  - {name: DURATION_OUT, unit: ms, type: uint32, def: "server->client stream duration (dataset dictionary text is wrong); IN and OUT overlap in time, they do not sum to the flow duration", transform: log1p, firmware: easy}
+  # ---- protocol and port (categorical -> one-hot)
+  - {name: PROTOCOL, type: uint8, def: "IP protocol number", transform: {one_hot: [6, 17, 1], other_bucket: true}, note: "dataset: TCP 83.1%, UDP 16.0%, ICMP 0.8%, IGMP 0.09%, 58 = 1,255 rows", firmware: exported}
+  - {name: L4_DST_PORT, type: uint16, def: "server port", transform: {bucket: {well_known: [0, 1023], registered: [1024, 49151], ephemeral: [49152, 65535]}, one_hot: true}, firmware: exported}
+  # ---- TCP
+  - {name: CLIENT_TCP_FLAGS, type: uint8, def: "OR of TCP flags sent by client", transform: {bits: [FIN, SYN, RST, PSH, ACK, URG]}, firmware: stored_not_exported}
+  - {name: SERVER_TCP_FLAGS, type: uint8, def: "OR of TCP flags sent by server", transform: {bits: [FIN, SYN, RST, PSH, ACK, URG]}, firmware: stored_not_exported}
+  - {name: TCP_WIN_MAX_IN,  unit: bytes, type: uint16, def: "max TCP window client->server (raw header field, no scaling)", transform: scale_max_65535, firmware: stored_not_exported}
+  - {name: TCP_WIN_MAX_OUT, unit: bytes, type: uint16, def: "max TCP window server->client (raw header field, no scaling)", transform: scale_max_65535, firmware: stored_not_exported}
+  # ---- packet size
+  - {name: LONGEST_FLOW_PKT,  unit: bytes, type: uint16, def: "largest IP packet, both directions", transform: {clip: [0, 1514]}, firmware: exported}
+  - {name: SHORTEST_FLOW_PKT, unit: bytes, type: uint16, def: "smallest IP packet, both directions", transform: {clip: [0, 1514]}, firmware: exported}
+  - {name: NUM_PKTS_UP_TO_128_BYTES,    unit: packets, type: uint32, def: "IP size <= 128",        transform: log1p, firmware: easy}
+  - {name: NUM_PKTS_128_TO_256_BYTES,   unit: packets, type: uint32, def: "128 < IP size <= 256",  transform: log1p, firmware: easy}
+  - {name: NUM_PKTS_256_TO_512_BYTES,   unit: packets, type: uint32, def: "256 < IP size <= 512",  transform: log1p, firmware: easy}
+  - {name: NUM_PKTS_512_TO_1024_BYTES,  unit: packets, type: uint32, def: "512 < IP size <= 1024", transform: log1p, firmware: easy}
+  - {name: NUM_PKTS_1024_TO_1514_BYTES, unit: packets, type: uint32, def: "1024 < IP size <= 1514",transform: log1p, firmware: easy}
+  # ---- rates (definitions must be checked against nProbe; dataset stores integers)
+  - {name: SRC_TO_DST_SECOND_BYTES,   unit: bytes/s, type: uint32, def: "nProbe definition TBC", transform: log1p, firmware: exported}
+  - {name: DST_TO_SRC_SECOND_BYTES,   unit: bytes/s, type: uint32, def: "nProbe definition TBC", transform: log1p, firmware: exported}
+  - {name: SRC_TO_DST_AVG_THROUGHPUT, unit: bit/s,   type: uint32, def: "nProbe definition TBC", transform: log1p, firmware: exported}
+  - {name: DST_TO_SRC_AVG_THROUGHPUT, unit: bit/s,   type: uint32, def: "nProbe definition TBC", transform: log1p, firmware: exported}
+  # ---- inter-arrival time, per direction (v3), integers in ms
+  - {name: SRC_TO_DST_IAT_MIN,    unit: ms, type: uint32, def: "min gap between consecutive client packets",  transform: log1p, firmware: new}
+  - {name: SRC_TO_DST_IAT_MAX,    unit: ms, type: uint32, def: "max gap",                  transform: log1p, firmware: new}
+  - {name: SRC_TO_DST_IAT_AVG,    unit: ms, type: uint32, def: "mean gap",                 transform: log1p, firmware: new}
+  - {name: SRC_TO_DST_IAT_STDDEV, unit: ms, type: uint32, def: "std dev of gaps (population, TBC)", transform: log1p, firmware: new}
+  - {name: DST_TO_SRC_IAT_MIN,    unit: ms, type: uint32, def: "min gap between consecutive server packets", transform: log1p, firmware: new}
+  - {name: DST_TO_SRC_IAT_MAX,    unit: ms, type: uint32, def: "max gap",                  transform: log1p, firmware: new}
+  - {name: DST_TO_SRC_IAT_AVG,    unit: ms, type: uint32, def: "mean gap",                 transform: log1p, firmware: new}
+  - {name: DST_TO_SRC_IAT_STDDEV, unit: ms, type: uint32, def: "std dev of gaps (population, TBC)", transform: log1p, firmware: new}
+
+# After the transforms above, every input is standardised: x' = (x - mean) / std.
+# mean/std are fitted on the TRAIN split only and shipped with each model artifact
+# (artifacts/deploy/model_io.yaml), not stored here, so the spec stays frozen across retrains.
+
+excluded:
+  - {names: [IPV4_SRC_ADDR, IPV4_DST_ADDR], reason: "flow key only; identifies testbed machines"}
+  - {names: [L4_SRC_PORT], reason: "ephemeral, acts as a shortcut"}
+  - {names: [MIN_TTL, MAX_TTL], reason: "identify testbed machines"}
+  - {names: [FLOW_START_MILLISECONDS, FLOW_END_MILLISECONDS], reason: "timestamps; used only for the split"}
+  - {names: [L7_PROTO, DNS_QUERY_ID, DNS_QUERY_TYPE, DNS_TTL_ANSWER, FTP_COMMAND_RET_CODE], reason: "L7 parsing too costly for v0.1"}
+  - {names: [RETRANSMITTED_IN_BYTES, RETRANSMITTED_IN_PKTS, RETRANSMITTED_OUT_BYTES, RETRANSMITTED_OUT_PKTS], reason: "needs TCP sequence tracking, too costly for v0.1"}
+  - {names: [ICMP_TYPE, ICMP_IPV4_TYPE], reason: "no gain in separability ceiling (step 2.1)"}
+  - {names: [MAX_IP_PKT_LEN], reason: "identical to LONGEST_FLOW_PKT in 100% of rows (step 2.4)"}
+  - {names: [TCP_FLAGS], reason: "= CLIENT_TCP_FLAGS OR SERVER_TCP_FLAGS in 100% of rows (step 2.4)"}
+  - {names: [MIN_IP_PKT_LEN], reason: "= SHORTEST_FLOW_PKT if OUT_PKTS > 0 else 0, in 100% of rows (step 2.4); derivable"}
+
+open_questions:   # must be closed before freeze
+  - "Embedded: confirm timeouts 120 s / 60 s and export triggers"
+  - "Embedded: confirm IN = client->server and how the client is chosen (first packet seen)"
+  - "Embedded + NS-2: confirm SECOND_BYTES / AVG_THROUGHPUT formulas against nProbe"
+  - "Embedded: effort for IAT (8 values), per-direction durations, size buckets"
+  - "SW-1: is this YAML layout usable by the code generator?"

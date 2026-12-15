@@ -1,0 +1,11 @@
+attack,rows,pct_rows_sharing_feature_vector,pct_rows_conflicting
+Benign,16792214,87.27,40.009
+ddos,4141256,88.76,74.988
+xss,2834435,14.22,2.094
+password,1594777,61.06,33.257
+scanning,1358977,94.71,94.152
+injection,381777,10.04,4.464
+dos,203456,3.54,2.43
+Backdoor,203384,100.0,1.232
+mitm,6013,31.52,3.625
+ransomware,3971,35.68,8.94

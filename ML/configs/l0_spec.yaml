@@ -1,0 +1,70 @@
+# EdgeSentinel Layer 0 (rule layer) - firmware HOOKS spec v0.1, for the 17 Dec 2026 freeze.
+# Owner: ML (Zahraa). Implemented by: Embedded (hooks + table); rules written later by ML.
+# Status: the HOOKS and TABLE below are frozen at 17 Dec so Embedded can plan the packet path and RAM.
+#         Rules, window lengths and thresholds are DEFERRED until Layer 1 (the model) is verified on device.
+# Separate from feature_spec_v1.yaml on purpose: L0 works per packet and per source, L1 per finished flow.
+# Nothing here changes the model's 24 inputs.
+
+l0_spec_version: "0.1"
+
+# 1. Per-packet callback ---------------------------------------------------------------------------
+packet_hook:
+  when: "every IPv4 packet the gateway forwards, BOTH directions (AP side -> uplink and uplink -> AP side)"
+  where: "before NAT on the AP side, so src/dst are the real IoT-device addresses (e.g. an lwIP IPv4 input hook; Embedded to choose)"
+  fields:                       # read from headers only, no payload
+    - {name: ts_ms,     type: uint32, def: "monotonic time in ms (same clock as the flow table)"}
+    - {name: src_ip,    type: uint32, def: "IPv4 source, network order"}
+    - {name: dst_ip,    type: uint32, def: "IPv4 destination, network order"}
+    - {name: protocol,  type: uint8,  def: "IP protocol number"}
+    - {name: dst_port,  type: uint16, def: "TCP/UDP destination port, 0 otherwise"}
+    - {name: tcp_flags, type: uint8,  def: "TCP flags byte, 0 for non-TCP"}
+    - {name: ip_len,    type: uint16, def: "IP total length in bytes"}
+    - {name: direction, type: uint8,  def: "0 = from AP side, 1 = from uplink"}
+  budget: "O(1) per packet, no heap allocation, no blocking; target < 5 us per packet on ESP32-S3 (Embedded to confirm)"
+  must_not: "drop or delay packets; L0 only observes and raises alerts in v0.1"
+
+# 2. Per-source counter table -----------------------------------------------------------------------
+source_table:
+  entries: 64                   # configurable 32-64; key = src_ip
+  eviction: "least recently seen entry is replaced when full"
+  storage: "static array in internal RAM (not PSRAM), allocated once at boot"
+  entry_layout:                 # bytes in brackets; rules may only use these fields
+    - {name: src_ip,          type: uint32, bytes: 4}
+    - {name: last_seen_ms,    type: uint32, bytes: 4}
+    - {name: window_start_ms, type: uint32, bytes: 4,  def: "start of the current counting window"}
+    - {name: pkts,            type: uint16, bytes: 2}
+    - {name: bytes,           type: uint32, bytes: 4}
+    - {name: tcp_syn,         type: uint16, bytes: 2,  def: "SYN set, ACK not set"}
+    - {name: tcp_rst,         type: uint16, bytes: 2}
+    - {name: udp_pkts,        type: uint16, bytes: 2}
+    - {name: icmp_pkts,       type: uint16, bytes: 2}
+    - {name: prev_window,     type: "uint16[4]", bytes: 8, def: "pkts, tcp_syn, udp_pkts, icmp_pkts of the previous window (for a sliding estimate)"}
+    - {name: dst_port_bitmap, type: "uint8[32]", bytes: 32, def: "256-bit bitmap, bit = hash(dst_port) % 256; popcount ~ distinct ports"}
+    - {name: dst_host_bitmap, type: "uint8[8]",  bytes: 8,  def: "64-bit bitmap, bit = hash(dst_ip) % 64; popcount ~ distinct hosts"}
+    - {name: alert_until_ms,  type: uint32, bytes: 4,  def: "cool-down so one source does not flood the dashboard"}
+    - {name: reserved,        type: "uint8[18]", bytes: 18, def: "padding / room for one more counter without a layout change"}
+  entry_bytes: 96
+  total_ram: "64 x 96 B = 6,144 B (~6 KB); 32 entries = 3 KB"
+  window_reset: "when ts_ms - window_start_ms >= window_ms: copy counters to prev_window, zero counters and bitmaps"
+  window_ms: "runtime parameter, default 1000 (value decided later)"
+
+# 3. Rule parameters and output ---------------------------------------------------------------------
+rule_params: "one config struct of thresholds read at runtime (settable from the dashboard/serial without reflashing)"
+alert_output:
+  channel: "same alert path as Layer 1, field layer = L0"
+  fields: [ts_ms, src_ip, rule_id, observed_value, threshold]
+
+# 4. Deferred until Layer 1 is verified on device (NOT part of the freeze) ---------------------------
+deferred:
+  - "which rules ship; candidates: SYN rate, distinct dst ports (port scan), distinct dst hosts (sweep), ICMP rate, UDP rate"
+  - "window length and thresholds, tuned on lab captures of normal IoT traffic + nmap + hping3"
+  - "how L0 and L1 alerts are combined on the dashboard"
+
+acceptance_criteria:   # for Embedded, by the end-to-end milestone (30 Dec)
+  - "hook sees every forwarded IPv4 packet in both directions with correct fields (checked against a Wireshark capture)"
+  - "table stays within 6 KB, entries update and evict correctly under 100+ sources"
+  - "forwarding throughput with the hook on is within 5% of hook off"
+
+open_questions:   # Embedded
+  - "where exactly the hook sits in the AP/NAT path, and whether both directions are visible pre-NAT"
+  - "per-packet CPU cost measured on the ESP32-S3"
