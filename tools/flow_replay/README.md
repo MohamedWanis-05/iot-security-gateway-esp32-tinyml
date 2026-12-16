@@ -31,7 +31,7 @@ make
 The input must be classic pcap with Ethernet frames. Wireshark saves pcapng by
 default: use *File > Save As > Wireshark/tcpdump - pcap*, or
 `editcap -F pcap in.pcapng out.pcap`. The program prints on stderr how many frames
-`packet_parse` rejected (non-IPv4, non-TCP/UDP, fragments, truncated frames).
+`packet_parse` rejected (non-IPv4, protocols other than TCP/UDP/ICMP, fragments, truncated frames).
 
 Flows still open at the end of the file are flushed, as nProbe does. Three columns
 are added at the front so flows can be matched: `IPV4_SRC_ADDR`, `IPV4_DST_ADDR`,
@@ -42,7 +42,7 @@ are added at the front so flows can be matched: `IPV4_SRC_ADDR`, `IPV4_DST_ADDR`
 Check the exact flags with `nprobe --help` for the installed version:
 
 ```bash
-nprobe -i capture.pcap -n none -d 30 -t 120 \
+nprobe -i capture.pcap -n none -d 60 -t 120 \
   -T "%IPV4_SRC_ADDR %IPV4_DST_ADDR %FLOW_START_MILLISECONDS %L4_SRC_PORT %L4_DST_PORT \
       %PROTOCOL %IN_BYTES %IN_PKTS %OUT_BYTES %OUT_PKTS %FLOW_DURATION_MILLISECONDS \
       %DURATION_IN %DURATION_OUT %TCP_FLAGS %CLIENT_TCP_FLAGS %SERVER_TCP_FLAGS \
@@ -56,7 +56,7 @@ nprobe -i capture.pcap -n none -d 30 -t 120 \
 nprobe -v    # record the version and the full command line (ML report, request 7)
 ```
 
-`-d 30 -t 120` match `FLOW_IDLE_MS` and `FLOW_ACTIVE_MS` in `flow_table.h`.
+`-d 60 -t 120` match `FLOW_IDLE_MS` and `FLOW_ACTIVE_MS` in `flow_table.h`.
 
 ## 3. Compare
 
@@ -68,7 +68,7 @@ python compare_flows.py esp32_flows.csv nprobe_out/<dump file> -o comparison.csv
 difference, relative difference. Flows where nProbe picked the opposite client
 direction are swapped before comparing and marked `reversed=1`. The summary on
 stdout counts, per column, how many flows differ by more than 1%, and lists the
-flows found by only one tool (for example ICMP, which the parser drops today).
+flows found by only one tool (for example IPv6 or fragmented packets, which the parser drops).
 
 ## Known-answer test
 
@@ -77,12 +77,15 @@ python make_test_pcap.py test_flows.pcap
 ./flow_replay test_flows.pcap
 ```
 
-Expected: 30 frames, 24 accepted, 6 rejected (2 ICMP, 1 IPv6, 3 fragments), 4 flows.
+Expected: 34 frames, 30 accepted, 4 rejected (1 IPv6, 3 fragments), 8 flows.
 For the TCP session (port 40002): IN_BYTES 440 in 6 packets, OUT_BYTES 1120 in 3,
 FLOW_DURATION_MILLISECONDS 104, DURATION_IN 104, DURATION_OUT 100,
 CLIENT_TCP_FLAGS and SERVER_TCP_FLAGS 27 (FIN|SYN|PSH|ACK), TCP_WIN_MAX_OUT 65160,
-MIN_TTL 64, MAX_TTL 128, packet-size buckets 7 / 1 / 0 / 0 / 1.
-The 0.5 ms UDP flow (port 50001) has duration 0 and all four rates 0.
+MIN_TTL 64, MAX_TTL 128, packet-size buckets 7 / 1 / 0 / 0 / 1; it is exported
+1 s after the closing ACK (FIN seen both ways). The 0.5 ms UDP flow (port 50001)
+has duration 0 and all four rates 0. The ping is one ICMP flow with ports 0.
+The UDP flow with a 45 s gap (port 50005) stays one flow of 45000 ms; the one
+with a 70 s gap (port 50006) is split into two flows (idle timeout 60 s).
 
 ## Adding a column
 

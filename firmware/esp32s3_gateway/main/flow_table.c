@@ -68,13 +68,20 @@ static size_t len_bucket(uint16_t ip_length)
     return 4;
 }
 
+static bool fin_both_ways(const packet_flow_t *flow)
+{
+    return flow->key.protocol == 6 &&
+           (flow->forward.tcp_flags & 0x01) != 0 && (flow->reverse.tcp_flags & 0x01) != 0;
+}
+
 void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit)
 {
     for (size_t i = 0; i < FLOW_CAPACITY; ++i) {
         packet_flow_t *flow = &table->entries[i];
         if (flow->used && now_ms >= flow->last_ms &&
             (now_ms - flow->last_ms >= FLOW_IDLE_MS ||
-             now_ms - flow->first_ms >= FLOW_ACTIVE_MS)) {
+             now_ms - flow->first_ms >= FLOW_ACTIVE_MS ||
+             (fin_both_ways(flow) && now_ms - flow->last_ms >= FLOW_FIN_GRACE_MS))) {
             emit(flow);
             flow->used = false;
         }

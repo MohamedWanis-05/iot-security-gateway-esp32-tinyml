@@ -4,9 +4,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FLOW_CAPACITY 32
-#define FLOW_IDLE_MS 30000
+#define FLOW_CAPACITY 128
+/* Timeouts inferred from NF-ToN-IoT-v3 (feature_spec_v1.yaml): max inter-arrival
+ * time ~60 s, max FLOW_DURATION_MILLISECONDS 120,999 ms. */
+#define FLOW_IDLE_MS 60000
 #define FLOW_ACTIVE_MS 120000
+/* A TCP flow with FIN seen in both directions is exported after this much silence,
+ * so the closing ACK still belongs to it. Check against nProbe on a pcap. */
+#define FLOW_FIN_GRACE_MS 1000
 /* NUM_PKTS_UP_TO_128_BYTES ... NUM_PKTS_1024_TO_1514_BYTES, by IPv4 Total Length */
 #define FLOW_LEN_BUCKETS 5
 

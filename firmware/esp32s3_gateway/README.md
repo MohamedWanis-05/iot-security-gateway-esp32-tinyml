@@ -7,8 +7,8 @@ W5500 Ethernet.
 
 - Starts UDP port 5005 and TCP port 5006 on the available interfaces.
 - Logs socket-level statistics and the Week 2 baseline through the local servers.
-- Captures IPv4 TCP and UDP packets at the W5500 interface for bidirectional
-  flow extraction.
+- Captures IPv4 TCP, UDP and ICMP packets at the W5500 interface for
+  bidirectional flow extraction.
 
 ## Build and Flash
 
@@ -23,10 +23,13 @@ See the [W5500 pin definitions](main/eth_manager.c) for the Ethernet wiring.
 
 ## Ethernet flow extraction
 
-The W5500 capture path observes IPv4 TCP and UDP in both directions. Look for
+The W5500 capture path observes IPv4 TCP, UDP and ICMP in both directions
+(ICMP flows have both ports 0). Look for
 `FLOW_COLUMNS` in the serial monitor for the column order and `FLOW_CSV` for
-completed flows. A row is emitted after 30 seconds of inactivity, at the
-120-second active timeout, on TCP reset, or when the 32-entry table fills.
+completed flows. A row is emitted after 60 seconds of inactivity, at the
+120-second active timeout, on TCP reset, 1 second after a TCP close with FIN
+seen in both directions, or when the 128-entry table fills. The timeouts come
+from ML/configs/feature_spec_v1.yaml.
 
 To check both directions, connect a wired host to the gateway and open a TCP
 connection to `192.168.50.1:5006`. Send a short message, close the connection,
