@@ -60,6 +60,13 @@ bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet
             return false;
         }
         break;
+    case 1:
+        /* ICMP: no ports, L4_SRC_PORT = L4_DST_PORT = 0 (feature_spec_v1.yaml) */
+        if (transport_length < 4) {
+            return false;
+        }
+        *packet = parsed;
+        return true;
     default:
         return false;
     }

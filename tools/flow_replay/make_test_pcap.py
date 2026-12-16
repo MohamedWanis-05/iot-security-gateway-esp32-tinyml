@@ -5,7 +5,9 @@ Flows (all timestamps fixed, so the expected values can be checked by hand):
   2. UDP request/response 0.5 ms apart (flow shorter than 1 ms)
   3. UDP flow lasting 5 s, both directions
   4. complete TCP session: handshake, data both ways, FIN close
-  5. ICMP echo request/reply            -> rejected by the current parser
+  5. ICMP echo request/reply            -> one flow, ports 0
+  8. UDP with a 45 s silence            -> one flow (idle timeout 60 s)
+  9. UDP with a 70 s silence            -> two flows (idle timeout 60 s)
   6. IPv6 UDP packet                    -> rejected by the current parser
   7. fragmented IPv4 UDP datagram       -> rejected by the current parser
 
@@ -75,6 +77,14 @@ pkts.append(at(Ether(src="02:00:00:00:00:01", dst="02:00:00:00:00:02") /
 for i, frag in enumerate(fragment(IP(src=C, dst=SRV) / UDP(sport=50004, dport=9999) / Raw(b"f" * 2000),
                                   fragsize=800)):
     pkts.append(at(eth(frag), 4.000 + i * 0.0001))
+
+# 8. UDP, 45 s gap: stays one flow
+pkts.append(at(eth(IP(src=A, dst=SRV) / UDP(sport=50005, dport=5005) / Raw(b"a" * 10)), 10.0))
+pkts.append(at(eth(IP(src=A, dst=SRV) / UDP(sport=50005, dport=5005) / Raw(b"a" * 10)), 55.0))
+
+# 9. UDP, 70 s gap: split into two flows
+pkts.append(at(eth(IP(src=B, dst=SRV) / UDP(sport=50006, dport=5005) / Raw(b"b" * 10)), 10.0))
+pkts.append(at(eth(IP(src=B, dst=SRV) / UDP(sport=50006, dport=5005) / Raw(b"b" * 10)), 80.0))
 
 pkts.sort(key=lambda p: p.time)
 wrpcap(sys.argv[1] if len(sys.argv) > 1 else "test_flows.pcap", pkts)
