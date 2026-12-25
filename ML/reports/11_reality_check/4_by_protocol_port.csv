@@ -1,0 +1,8 @@
+,,rows,attack_rows,recall,benign_rows,fpr
+protocol,icmp,2145,0,,2145,0.0023
+protocol,other,4014,0,,4014,0.0
+protocol,tcp,3440235,2486533,0.9857,953702,0.0149
+protocol,udp,463825,890,0.3146,462935,0.0
+port_bucket,well_known,1599835,1355335,0.9822,244500,0.0578
+port_bucket,registered,1538750,1026856,0.993,511894,0.0001
+port_bucket,ephemeral,771634,105232,0.9547,666402,0.0

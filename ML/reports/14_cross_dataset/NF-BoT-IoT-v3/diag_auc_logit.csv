@@ -1,0 +1,4 @@
+subset,benign,attack,auc_logit,rechosen_logit_1pct,recall_rechosen,fpr_rechosen
+all,51989,16881819,0.3238,23.24,0.0,0.0
+tcp,37605,9659534,0.3757,23.24,0.0,0.0
+udp,14275,7221342,0.0838,1.19,0.0,0.01

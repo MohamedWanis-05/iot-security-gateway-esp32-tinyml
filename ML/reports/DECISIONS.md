@@ -3,7 +3,9 @@
 What was decided, when, why, what was rejected, and where the evidence is.
 Owner: Zahraa (ML). Dates are UTC. Paths are relative to `ML/reports/`.
 
-Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from data, not yet confirmed · ⚠ = evidence was only printed to the console, or lives in a git-ignored folder (see the end of this file).
+Last updated: 25 Dec 2026 (D14-D17 added).
+
+Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a later decision · **Inferred** = deduced from data, not yet confirmed · ⚠ = evidence was only printed to the console, or lives in a git-ignored folder (see the end of this file).
 
 | # | Date | Decision | Status |
 |---|------|----------|--------|
@@ -20,6 +22,10 @@ Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from dat
 | D11 | 15 Dec | Test split untouched until after INT8; scored once, float + INT8 together | Decided |
 | D12 | 14 Dec | L0 rules owned by ML; firmware hooks reserved now, rules after Layer 1 works | Decided |
 | D13 | 15 Dec | Publish via branch `ml/v1-pipeline` + pull request, not by rewriting `main` | Decided |
+| D14 | 22 Dec | Check that the float results are genuine and hold outside ToN-IoT before quantization | Decided |
+| D15 | 22 Dec | Passive monitoring through a port-mirroring switch instead of AP + NAT | Decided |
+| D16 | 22 Dec | INT8 waits for the BoT-IoT and ESP32 capture results | Superseded by D17 |
+| D17 | 25 Dec | INT8 built ahead of the captures, as a provisional hand-off (v1.0-rc1) | Decided |
 
 ---
 
@@ -40,6 +46,7 @@ Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from dat
 - **Why:** max `FLOW_DURATION_MILLISECONDS` = 120,999 ms and max inter-arrival time about 60,000 ms.
 - **Not confirmed:** this is a deduction from the data. Embedded's firmware currently uses 30 s idle (their progress report says that matches nProbe defaults). It stays open until the planned same-pcap comparison (ESP32 vs nProbe) or nProbe documentation settles it.
 - **Evidence:** `02_validation/column_profile.csv` (max values).
+- **Update (25 Dec):** the firmware on `main` now uses 60 s idle / 120 s active and cites this spec (pull request 5, 16 Dec). The values themselves are still inferred: the same-pcap comparison against nProbe is still needed.
 
 ## D4 - Relabel nmap SYN probes as Attack / scanning (14 Dec, Zahraa 20:07, steps 2.1-2.3)
 - **Decision:** rows with Label 0, TCP, IN_PKTS 1, OUT_PKTS <= 1, CLIENT_TCP_FLAGS 2 (SYN only), (window, bytes) in {(1024,44), (2048,40), (4096,48)} from attacker IPs 192.168.1.30/.31/.32 are relabelled Attack / scanning: **7,306,907 rows**. Original labels kept; new columns `label_v1`, `attack_v1`, `relabelled`.
@@ -75,13 +82,13 @@ Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from dat
 - **Decision:** Dense 24-32-16-1 (ReLU, sigmoid), 1,345 parameters, balanced class weights, early stopping on a 10% train holdout. Final model trained on all 16.4 M clean train rows, 3 seeds, the best val seed kept (seeds 0.9855 / 0.9855 / 0.9851).
 - **Why:** the brief targets an INT8 model on TFLite Micro; Dense layers are fully supported. Once labels were cleaned, the MLP matches HGB (0.9853 vs 0.9856), so a tree brings no accuracy gain. Wider nets (64-32, 128-64) did not help, and training on 16 M rows matched 3 M samples.
 - **Rejected:** HistGradientBoosting / depth-10 tree (no gain after cleaning, outside the TFLM toolchain); wider MLP (no gain, more flash/RAM).
-- **Evidence:** `05_baselines/results.csv`, `05_baselines/per_class_detection_rate.csv`, `07_mlp_ablation/wide64/summary.csv`, `07_mlp_ablation/wide128/summary.csv`, `10_clean_compare/summary.csv`, ⚠ `../artifacts/models/mlp_v1_float/seeds.csv` and `model_io.yaml`.
+- **Evidence:** `05_baselines/results.csv`, `05_baselines/per_class_detection_rate.csv`, `07_mlp_ablation/wide64/summary.csv`, `07_mlp_ablation/wide128/summary.csv`, `10_clean_compare/summary.csv`, `11_final_model/seeds.csv` and `11_final_model/model_io.yaml`.
 
 ## D10 - Operating point: 1% FPR (15 Dec, step 4.1)
 - **Decision:** the alert threshold is set so that 1% of clean-validation benign flows are flagged. The 0.5% threshold is stored as an alternative.
 - **Why:** at 1% FPR recall is 0.9855 with 0.994 precision. At 0.5% xss falls from 0.997 to 0.62 and ransomware from 0.31 to 0.07: many attack scores sit just above the 1% threshold. Thresholds are compared at matched FPR, never at 0.5 probability.
 - **Caveat:** 1% of benign flows is still many alerts on a busy network; L0 rules and dashboard cool-downs handle volume. Will be re-checked on INT8 and in the lab.
-- **Evidence:** ⚠ `../artifacts/models/mlp_v1_float/val_per_class.csv` (both thresholds) and `model_io.yaml` (`thresholds`, `val_metrics`).
+- **Evidence:** `11_final_model/val_per_class.csv` (both thresholds) and `11_final_model/model_io.yaml` (`thresholds`, `val_metrics`).
 
 ## D11 - Test split held back until after INT8 (15 Dec)
 - **Decision:** no model was scored on `split == test`. It will be scored once, on the float and INT8 models together, after the INT8 conversion, and nothing is tuned after that.
@@ -93,6 +100,7 @@ Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from dat
 - **Why:** adding a per-packet hook or table after the freeze would mean late firmware rework; rule tuning needs lab captures, so deferring it costs nothing. L0 uses only the flow key, timestamps and v1 fields, which closes freeze check (4) of D6.
 - **Rejected:** putting L0 counters in the model feature spec (mixes two layers, breaks the frozen 24-input contract); deferring everything (risk of firmware rework close to the 30 Dec end-to-end milestone).
 - **Evidence:** `../configs/l0_spec.yaml`.
+- **Update (22 Dec):** the "before NAT" hook described here is spec v0.1. Spec v0.2 replaces it for the mirroring switch, see D15.
 
 ## D13 - Branch + pull request instead of rewriting `main` (15 Dec)
 - **Decision:** the new ML pipeline replaces the old ML prototype files on branch `ml/v1-pipeline`, merged into `main` by a reviewed pull request. Only `ML/` is staged; `firmware/` and `main` are untouched; no force-push.
@@ -100,10 +108,57 @@ Status legend: **Decided** = chosen by Zahraa · **Inferred** = deduced from dat
 - **Rejected:** deleting and re-uploading on `main` (loses history, can break teammates' work).
 - **Evidence:** the PR on GitHub. Data (`ML/data/`), `ML/artifacts/` and `ML/experiments/` stay out of Git (`.gitignore`).
 
+## D14 - Check the float results before quantization (22 Dec, Zahraa 13:19, steps 4.2-4.5b)
+- **Decision:** before INT8 and deployment, test whether the 98.55% validation recall is genuine and whether it holds on other traffic. The test split stays sealed (D11): these checks use validation data, retrained copies and external data only.
+- **Why:** 88.9% of clean validation rows have an exact 24-input twin in train, and most benign traffic in ToN-IoT comes from machines that also attack, so one validation number is not enough evidence.
+- **What the checks showed:**
+
+| Check | Result |
+|---|---|
+| Unseen input vectors (4.2) | attack recall 0.968 (0.988 on seen vectors); benign FPR 0.063 (0.004 on seen vectors) |
+| Who the false alarms are (4.2, 4.2b) | about 77% come from 4 attacker machines (.30, .31, .32, .35); likely mislabelled attack traffic, not proven. Machines that never attack: FPR 0.26%, 1.05% on unseen vectors (76k rows, mostly servers and containers) |
+| Attack class removed from training (4.3) | recall when unseen: password 0.82, injection 0.80, backdoor 0.38, scanning 0.35, ransomware 0.28, mitm 0.26, ddos 0.23, xss 0.09, dos 0.01 (one run per class) |
+| NF-BoT-IoT-v3 (4.5, 4.5b) | recall 0.55, benign FPR 0.56. UDP attacks 0% flagged, TCP attacks 96.9%. About 97% of the false alarms come from 4 hosts that also send attacks; the remaining 14.5k benign rows have about 5.6% FPR |
+| NF-UNSW-NB15-v3 (external test by a teammate, 21 Dec) | recall 0.476, FPR 0.097, ROC-AUC 0.645 |
+
+- **What follows from it:**
+  - The model recognises attack types it was trained on. It is not a zero-day detector and does not transfer to the two other datasets tested.
+  - UDP floods are a blind spot: clean training data has 3,906 UDP attack rows against 11.6 M TCP. L0's UDP rate rule has to catch them.
+  - SYN-only flows are always flagged in BoT-IoT benign traffic, so refused or unanswered connections may cause false alarms on real devices. The lab capture of normal traffic has to measure this.
+- **Limits:** the suspected mislabelled hosts in both datasets are not proven. The 0.27% FPR without the 4 hosts is not a headline number, because those hosts were picked for having the most false alarms.
+- **Evidence:** `11_reality_check/`, `12_leave_one_class_out/leave_one_class_out.csv`, `14_cross_dataset/NF-BoT-IoT-v3/`, `12_external/`. Scripts: `../scripts/reality_check.py`, `fp_breakdown.py`, `leave_one_class_out.py`, `cross_dataset.py`, `cross_dataset_diag.py`, `eval_external.py`.
+
+## D15 - Passive port-mirroring switch instead of AP + NAT (22 Dec, Zahraa 14:22, step 4.6)
+- **Decision:** a switch copies the IoT device's traffic to the ESP32's W5500 port. The gateway monitors and alerts; it cannot block. The switch arrived on 25 Dec.
+- **Why:** the AP + NAT path was not ready.
+- **Effect on ML:** the 12 model features do not change, because they are defined by client and server. `../configs/l0_spec.yaml` moves to v0.2: direction comes from a configured protected subnet, a per-destination table (16 x 64 B) is added for floods with random sources, and dropped frames are counted. Total L0 memory is about 7.2 KB.
+- **Risks:** mirroring the uplink as well as the device port would duplicate every frame. Frames dropped during floods make flows look smaller than they are.
+- **Evidence:** `../configs/l0_spec.yaml` (change list at the top; open questions for Embedded and Networks).
+
+## D16 - INT8 waits for BoT-IoT and the ESP32 captures (22 Dec, Zahraa 13:55) - SUPERSEDED BY D17
+- **Decision:** no INT8 conversion until both results are in, even if the 24 Dec hand-off slips.
+- **Why:** either result could have forced a change to the model.
+- **Rejected at the time:** converting in parallel (the ML recommendation, because the conversion is cheap to repeat).
+
+## D17 - Provisional INT8 build and hand-off v1.0-rc1 (25 Dec, steps 5.1-5.3)
+- **Decision:** Zahraa ran INT8 on 25 Dec, after BoT-IoT but before the ESP32 captures. The package is marked **PROVISIONAL**: the threshold, and possibly the training data, may change after the capture of normal traffic. The file layout and processing steps are meant to stay.
+- **Why:** Embedded can integrate now and swap the headers later.
+- **Result (clean validation, each model at its own 1% FPR threshold):** INT8 recall 0.9897 against 0.9855 float. The gain is a threshold rounding effect, not a better model. No class loses more than about 0.2 pt. The variant with a logit output was kept: 4,888 bytes, `FULLY_CONNECTED` only.
+- **Hand-off:** the model header, the constants header, 34 golden vectors and `HANDOFF.md` with the acceptance checks.
+- **Known limits (step 5.3, synthetic flows):** the client TCP window decides most results. SYN flows with window 64240 are never flagged. With window 5744 or less, no-reply and RST flows are always flagged. So `nmap -sS` is caught on closed and filtered ports and missed on open ones. A SYN flood on port 5006 (open on the ESP32) is missed, also with `--rand-source`, and depends on L0. A refused connection from an ESP32 device would be a false alarm.
+- **Evidence:** `../artifacts/models/mlp_v1_int8/summary_float_int8.csv` and `compare_float_int8.csv`, `../artifacts/deploy/v1.0-rc1/`, `15_probe_sweep/`. Scripts: `../scripts/quantize_int8.py`, `make_handoff.py`, `probe_sweep.py`.
+
+---
+
+## Still open (not decided)
+1. **Training data and threshold.** Recommendation: leave the model unchanged until the capture of normal traffic. If false alarms are low, recalibrate the threshold on it; if they are high, add lab-normal flows to training as benign and retrain.
+2. **Start of the L0 rules.** D12 (after Layer 1 works on the device) still stands. Starting them in parallel has been proposed, not decided.
+3. **Test split.** Still unused (D11). To be scored once, on float and INT8 together, after the final model is fixed.
+
 ---
 
 ## Evidence that needs a check before the report
-1. ⚠ **Git-ignored artifacts.** `ML/artifacts/` is in `.gitignore`, so `mlp_v1_float/seeds.csv`, `val_per_class.csv` and `model_io.yaml` (D9, D10) exist only on the PC. Recommendation: copy those three small files into `reports/11_final_model/` and commit them there.
+1. **Git-ignored artifacts.** Done for the float model: `seeds.csv`, `val_per_class.csv` and `model_io.yaml` are in `11_final_model/`. The small INT8 files, the hand-off package and `model.keras` are added to Git explicitly (`git add -f`); the rest of `ML/artifacts/` stays ignored.
 2. ⚠ **Console-only results:** `check_env.py` (D1), `check_spec_assumptions.py` 100% equality checks (D5), seed-mean and per-class seed-spread tables (D8, derivable from `summary.csv`). Recommendation: paste the console outputs you still have into `reports/console_logs.md`, or re-run and save them.
-3. **Reports in the branch:** confirm `ML/reports/` was included in the commit (`git ls-files ML/reports | Measure-Object`).
+3. **Reports in the branch:** done, `ML/reports/` 01 to 11 are on `main`.
 4. **D3 is not confirmed** until Embedded's same-pcap comparison against nProbe.

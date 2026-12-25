@@ -1,0 +1,3 @@
+src_kind,benign_rows,fpr
+attacker_ip,1346374,0.0104
+never_attacks,76422,0.0026

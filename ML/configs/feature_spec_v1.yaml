@@ -71,5 +71,5 @@ excluded:
 open_questions:   # flow definition only; the feature list is frozen
   - "Embedded: confirm timeouts 120 s / 60 s and export triggers"
   - "Embedded: confirm IN = client->server, client = first packet seen, and bytes = IP length"
-  - "NS-1: confirm the L0 rate/fan-out rules need none of the excluded fields"
+  # L0 rules (owner: ML, built after the model is verified) use only the flow key, timestamps and v1 fields.
   - "SW-1: is this YAML layout usable by the code generator?"

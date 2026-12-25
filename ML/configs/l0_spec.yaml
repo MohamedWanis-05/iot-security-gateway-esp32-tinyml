@@ -1,16 +1,34 @@
-# EdgeSentinel Layer 0 (rule layer) - firmware HOOKS spec v0.1, for the 17 Dec 2026 freeze.
-# Owner: ML (Zahraa). Implemented by: Embedded (hooks + table); rules written later by ML.
-# Status: the HOOKS and TABLE below are frozen at 17 Dec so Embedded can plan the packet path and RAM.
-#         Rules, window lengths and thresholds are DEFERRED until Layer 1 (the model) is verified on device.
-# Separate from feature_spec_v1.yaml on purpose: L0 works per packet and per source, L1 per finished flow.
-# Nothing here changes the model's 24 inputs.
+# EdgeSentinel Layer 0 (rule layer) - firmware HOOKS spec v0.2 (DRAFT for review), replaces v0.1.
+# Owner: ML (Zahraa). Implemented by: Embedded (hooks + tables); rules written later by ML.
+# Status: hooks and tables are what Embedded plans for. Rules, window lengths and thresholds are DEFERRED
+#         until Layer 1 (the model) is verified on device.
+# Separate from feature_spec_v1.yaml on purpose: L0 works per packet, per source and per protected device;
+# L1 works per finished flow. Nothing here changes the model's 24 inputs.
+#
+# CHANGES v0.1 -> v0.2 (22 Dec 2026): deployment is now PASSIVE MONITORING through a port-mirroring switch
+# (AP + NAT not ready). Consequences:
+#   - the hook sees mirrored copies arriving on the W5500 port, not forwarded packets; there is no NAT
+#   - direction comes from the configured protected subnet, not from the interface
+#   - the gateway alerts only; it cannot block
+#   - new: per-destination table for protected devices (catches floods with random/spoofed sources,
+#     which a per-source table cannot see)
+#   - new: frame-drop counter (SPI throughput is far below a 100 Mbit/s mirror port during floods)
 
-l0_spec_version: "0.1"
+l0_spec_version: "0.2-draft"
+
+deployment:
+  mode: passive_mirror
+  topology: "switch mirrors the protected IoT device's port (ingress AND egress) to the ESP32 W5500 port"
+  w5500: "must receive frames not addressed to its own MAC (MACRAW / promiscuous mode); Embedded to confirm"
+  protected_subnet: "runtime config, e.g. 192.168.50.0/24 (CIDR); defines local vs remote"
+  gateway_own_ip: "runtime config; flows to/from it are processed normally but tagged own_traffic (lets us test against the gateway itself)"
+  mirror_rules: "mirror only the device port(s), both directions; mirroring the uplink as well would duplicate every frame"
+  blocking: none          # alert-only in v0.1 of the product
 
 # 1. Per-packet callback ---------------------------------------------------------------------------
 packet_hook:
-  when: "every IPv4 packet the gateway forwards, BOTH directions (AP side -> uplink and uplink -> AP side)"
-  where: "before NAT on the AP side, so src/dst are the real IoT-device addresses (e.g. an lwIP IPv4 input hook; Embedded to choose)"
+  when: "every IPv4 frame received on the mirror port (after VLAN tag removal)"
+  where: "W5500 receive path, before any IP stack processing; frames not for the gateway must NOT be passed to lwIP"
   fields:                       # read from headers only, no payload
     - {name: ts_ms,     type: uint32, def: "monotonic time in ms (same clock as the flow table)"}
     - {name: src_ip,    type: uint32, def: "IPv4 source, network order"}
@@ -19,52 +37,87 @@ packet_hook:
     - {name: dst_port,  type: uint16, def: "TCP/UDP destination port, 0 otherwise"}
     - {name: tcp_flags, type: uint8,  def: "TCP flags byte, 0 for non-TCP"}
     - {name: ip_len,    type: uint16, def: "IP total length in bytes"}
-    - {name: direction, type: uint8,  def: "0 = from AP side, 1 = from uplink"}
+    - {name: direction, type: uint8,  def: "0 = outbound (src in protected_subnet), 1 = inbound (dst in protected_subnet), 2 = neither/both"}
   budget: "O(1) per packet, no heap allocation, no blocking; target < 5 us per packet on ESP32-S3 (Embedded to confirm)"
-  must_not: "drop or delay packets; L0 only observes and raises alerts in v0.1"
 
-# 2. Per-source counter table -----------------------------------------------------------------------
+capture_health:                 # new in v0.2; exported every second with the alerts/telemetry
+  counters:
+    - {name: frames_seen,    type: uint32}
+    - {name: frames_dropped, type: uint32, def: "frames lost because the W5500 buffer or packet queue was full"}
+    - {name: queue_high_water, type: uint16}
+  note: "during floods most frames will be dropped; L0 rates must be read together with frames_dropped,
+         and the model's per-flow counts will be lower than the real traffic"
+
+# 2a. Per-source table (scanners, fan-out) -----------------------------------------------------------
 source_table:
-  entries: 64                   # configurable 32-64; key = src_ip
+  entries: 64
+  key: src_ip
   eviction: "least recently seen entry is replaced when full"
   storage: "static array in internal RAM (not PSRAM), allocated once at boot"
-  entry_layout:                 # bytes in brackets; rules may only use these fields
+  entry_layout:
     - {name: src_ip,          type: uint32, bytes: 4}
     - {name: last_seen_ms,    type: uint32, bytes: 4}
-    - {name: window_start_ms, type: uint32, bytes: 4,  def: "start of the current counting window"}
+    - {name: window_start_ms, type: uint32, bytes: 4}
     - {name: pkts,            type: uint16, bytes: 2}
     - {name: bytes,           type: uint32, bytes: 4}
     - {name: tcp_syn,         type: uint16, bytes: 2,  def: "SYN set, ACK not set"}
     - {name: tcp_rst,         type: uint16, bytes: 2}
     - {name: udp_pkts,        type: uint16, bytes: 2}
     - {name: icmp_pkts,       type: uint16, bytes: 2}
-    - {name: prev_window,     type: "uint16[4]", bytes: 8, def: "pkts, tcp_syn, udp_pkts, icmp_pkts of the previous window (for a sliding estimate)"}
-    - {name: dst_port_bitmap, type: "uint8[32]", bytes: 32, def: "256-bit bitmap, bit = hash(dst_port) % 256; popcount ~ distinct ports"}
-    - {name: dst_host_bitmap, type: "uint8[8]",  bytes: 8,  def: "64-bit bitmap, bit = hash(dst_ip) % 64; popcount ~ distinct hosts"}
-    - {name: alert_until_ms,  type: uint32, bytes: 4,  def: "cool-down so one source does not flood the dashboard"}
-    - {name: reserved,        type: "uint8[18]", bytes: 18, def: "padding / room for one more counter without a layout change"}
+    - {name: prev_window,     type: "uint16[4]", bytes: 8, def: "pkts, tcp_syn, udp_pkts, icmp_pkts of the previous window"}
+    - {name: dst_port_bitmap, type: "uint8[32]", bytes: 32, def: "256-bit bitmap of hash(dst_port); popcount ~ distinct ports"}
+    - {name: dst_host_bitmap, type: "uint8[8]",  bytes: 8,  def: "64-bit bitmap of hash(dst_ip); popcount ~ distinct hosts"}
+    - {name: alert_until_ms,  type: uint32, bytes: 4}
+    - {name: reserved,        type: "uint8[18]", bytes: 18}
   entry_bytes: 96
-  total_ram: "64 x 96 B = 6,144 B (~6 KB); 32 entries = 3 KB"
-  window_reset: "when ts_ms - window_start_ms >= window_ms: copy counters to prev_window, zero counters and bitmaps"
-  window_ms: "runtime parameter, default 1000 (value decided later)"
+  total_ram: "64 x 96 B = 6,144 B"
+
+# 2b. Per-destination table (protected devices, fan-in) - NEW in v0.2 --------------------------------
+destination_table:
+  entries: 16                   # protected devices; only dst_ip inside protected_subnet is tracked
+  key: dst_ip
+  why: "hping3 --flood --rand-source and DDoS spread over many sources: each source looks quiet and the 64-entry
+        source table just churns. Counting per victim catches them."
+  entry_layout:
+    - {name: dst_ip,          type: uint32, bytes: 4}
+    - {name: window_start_ms, type: uint32, bytes: 4}
+    - {name: pkts_in,         type: uint16, bytes: 2}
+    - {name: bytes_in,        type: uint32, bytes: 4}
+    - {name: tcp_syn_in,      type: uint16, bytes: 2}
+    - {name: tcp_synack_out,  type: uint16, bytes: 2, def: "SYN+ACK replies from the device (half-open ratio = syn_in / synack_out)"}
+    - {name: udp_pkts_in,     type: uint16, bytes: 2}
+    - {name: icmp_pkts_in,    type: uint16, bytes: 2}
+    - {name: prev_window,     type: "uint16[4]", bytes: 8}
+    - {name: src_host_bitmap, type: "uint8[16]", bytes: 16, def: "128-bit bitmap of hash(src_ip); popcount ~ distinct sources"}
+    - {name: alert_until_ms,  type: uint32, bytes: 4}
+    - {name: reserved,        type: "uint8[14]", bytes: 14}
+  entry_bytes: 64
+  total_ram: "16 x 64 B = 1,024 B"
+
+window_reset: "when ts_ms - window_start_ms >= window_ms: copy counters to prev_window, zero counters and bitmaps"
+window_ms: "runtime parameter, default 1000 (value decided later)"
+total_l0_ram: "about 7.2 KB (both tables) + capture_health"
 
 # 3. Rule parameters and output ---------------------------------------------------------------------
 rule_params: "one config struct of thresholds read at runtime (settable from the dashboard/serial without reflashing)"
 alert_output:
   channel: "same alert path as Layer 1, field layer = L0"
-  fields: [ts_ms, src_ip, rule_id, observed_value, threshold]
+  fields: [ts_ms, src_ip, dst_ip, rule_id, observed_value, threshold, frames_dropped]
 
 # 4. Deferred until Layer 1 is verified on device (NOT part of the freeze) ---------------------------
 deferred:
-  - "which rules ship; candidates: SYN rate, distinct dst ports (port scan), distinct dst hosts (sweep), ICMP rate, UDP rate"
-  - "window length and thresholds, tuned on lab captures of normal IoT traffic + nmap + hping3"
+  - "which rules ship; candidates: SYN rate and half-open ratio per victim, UDP rate per victim (the model cannot see UDP floods),
+     distinct dst ports per source (port scan), distinct dst hosts per source (sweep), ICMP rate"
+  - "window length and thresholds, tuned on captures of normal device traffic + nmap + hping3 SYN/UDP floods"
   - "how L0 and L1 alerts are combined on the dashboard"
 
 acceptance_criteria:   # for Embedded, by the end-to-end milestone (30 Dec)
-  - "hook sees every forwarded IPv4 packet in both directions with correct fields (checked against a Wireshark capture)"
-  - "table stays within 6 KB, entries update and evict correctly under 100+ sources"
-  - "forwarding throughput with the hook on is within 5% of hook off"
+  - "with the switch mirroring the device port, the hook sees the device's traffic in both directions with correct fields (checked against a Wireshark capture on the same mirror)"
+  - "direction is correct for flows started by the device and for flows started from outside"
+  - "frames_dropped is reported and stays 0 for normal device traffic"
+  - "tables stay within ~7.2 KB; source entries evict correctly under 100+ sources"
 
-open_questions:   # Embedded
-  - "where exactly the hook sits in the AP/NAT path, and whether both directions are visible pre-NAT"
-  - "per-packet CPU cost measured on the ESP32-S3"
+open_questions:   # Embedded + Networks
+  - "W5500 promiscuous/MACRAW receive with the current driver, and frames for other MACs kept out of lwIP"
+  - "switch model: does it mirror ingress+egress of one port to one port, and does it add VLAN tags?"
+  - "per-packet CPU cost and the frame rate at which drops start"
