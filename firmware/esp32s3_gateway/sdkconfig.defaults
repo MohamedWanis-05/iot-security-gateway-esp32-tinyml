@@ -1,0 +1,3 @@
+# Same-LAN topology (switch with port mirroring): the gateway must never forward packets.
+CONFIG_LWIP_IP_FORWARD=n
+CONFIG_LWIP_IPV4_NAPT=n

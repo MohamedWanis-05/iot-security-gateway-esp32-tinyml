@@ -1,5 +1,6 @@
 #include "eth_manager.h"
 #include "packet_capture.h"
+#include "wifi_manager.h"
 
 #include <string.h>
 
@@ -32,12 +33,17 @@
 
 /* ------------------------------------------------------------------ */
 /*  IP configuration of the Ethernet interface                         */
-/*  Must be a DIFFERENT subnet from the Wi-Fi network.                 */
+/*  Static + DHCP server mode needs a DIFFERENT subnet from Wi-Fi.     */
+/*  DHCP client mode takes whatever the network on the cable gives.    */
 /* ------------------------------------------------------------------ */
-#define ETH_USE_DHCP_CLIENT     0       /* 1 = get the address from the network on the cable   */
-#define ETH_ENABLE_DHCP_SERVER  1       /* 1 = hand out addresses to devices on the cable      */
+#define ETH_USE_DHCP_CLIENT     1       /* 1 = get the address from the network on the cable   */
+#define ETH_ENABLE_DHCP_SERVER  0       /* 1 = hand out addresses to devices on the cable      */
+#define ETH_PROMISCUOUS         1       /* 1 = receive every frame (needed for a port-mirror / SPAN port) */
+#define ETH_ENABLE_NAPT         0       /* 0 = plain routing; 1 also needs NAPT in sdkconfig   */
 #define ETH_IP_ADDR             "192.168.50.1"
 #define ETH_NETMASK             "255.255.255.0"
+#define ETH_FALLBACK_DNS        "8.8.8.8"  /* given to LAN devices if Wi-Fi has no DNS server */
+#define DHCPS_OFFER_DNS         0x02       /* same value as in ESP-IDF's softap_sta example */
 
 static const char *TAG = "ETH_MANAGER";
 
@@ -56,6 +62,16 @@ static void eth_event_handler(void *arg, esp_event_base_t event_base,
         esp_eth_ioctl(handle, ETH_CMD_G_MAC_ADDR, mac);
         ESP_LOGI(TAG, "Ethernet link UP, MAC %02x:%02x:%02x:%02x:%02x:%02x",
                  mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+#if !ETH_USE_DHCP_CLIENT && ETH_ENABLE_NAPT
+        /* NAPT goes on the INTERNAL interface: LAN packets leaving through Wi-Fi
+         * take the Wi-Fi IP, so the upstream router knows where to reply. */
+        esp_err_t napt_err = esp_netif_napt_enable(s_eth_netif);
+        if (napt_err == ESP_OK) {
+            ESP_LOGI(TAG, "NAPT enabled: Ethernet LAN -> Wi-Fi uplink");
+        } else {
+            ESP_LOGE(TAG, "NAPT enable failed: %s (check sdkconfig)", esp_err_to_name(napt_err));
+        }
+#endif
         break;
     }
     case ETHERNET_EVENT_DISCONNECTED:
@@ -81,6 +97,30 @@ static void eth_got_ip_handler(void *arg, esp_event_base_t event_base,
              IP2STR(&event->ip_info.netmask),
              IP2STR(&event->ip_info.gw));
 }
+
+#if !ETH_USE_DHCP_CLIENT && ETH_ENABLE_DHCP_SERVER
+/* By default the DHCP server offers its own address as DNS server, but the
+ * gateway runs no DNS service. Offer the Wi-Fi network's DNS server instead.
+ * Must run after Wi-Fi is connected and before esp_eth_start(). */
+static void eth_configure_dhcps_dns(void)
+{
+    esp_netif_dns_info_t dns = {0};
+    esp_netif_t *wifi = wifi_manager_get_netif();
+
+    if (wifi == NULL ||
+        esp_netif_get_dns_info(wifi, ESP_NETIF_DNS_MAIN, &dns) != ESP_OK ||
+        dns.ip.u_addr.ip4.addr == 0) {
+        esp_netif_str_to_ip4(ETH_FALLBACK_DNS, &dns.ip.u_addr.ip4);
+    }
+    dns.ip.type = ESP_IPADDR_TYPE_V4;
+
+    uint8_t offer_dns = DHCPS_OFFER_DNS;
+    ESP_ERROR_CHECK(esp_netif_dhcps_option(s_eth_netif, ESP_NETIF_OP_SET, ESP_NETIF_DOMAIN_NAME_SERVER,
+                                           &offer_dns, sizeof(offer_dns)));
+    ESP_ERROR_CHECK(esp_netif_set_dns_info(s_eth_netif, ESP_NETIF_DNS_MAIN, &dns));
+    ESP_LOGI(TAG, "LAN devices will get DNS " IPSTR, IP2STR(&dns.ip.u_addr.ip4));
+}
+#endif
 
 esp_netif_t *eth_manager_get_netif(void)
 {
@@ -171,6 +211,17 @@ bool eth_manager_start(void)
         esp_eth_ioctl(s_eth_handle, ETH_CMD_S_MAC_ADDR, mac_addr);
     }
 
+#if ETH_PROMISCUOUS
+    /* The W5500 normally drops frames that are not addressed to its own MAC.
+     * A mirror port delivers other hosts' traffic, so turn that filter off. */
+    bool promiscuous = true;
+    err = esp_eth_ioctl(s_eth_handle, ETH_CMD_S_PROMISCUOUS, &promiscuous);
+    if (err != ESP_OK)
+    {
+        ESP_LOGW(TAG, "Could not enable promiscuous mode: %s", esp_err_to_name(err));
+    }
+#endif
+
     /* ---- esp_netif (the lwIP interface that owns the IP address) ---- */
     esp_netif_inherent_config_t base_cfg = ESP_NETIF_INHERENT_DEFAULT_ETH();
     esp_netif_ip_info_t static_ip;
@@ -179,7 +230,10 @@ bool eth_manager_start(void)
 #if !ETH_USE_DHCP_CLIENT
     esp_netif_str_to_ip4(ETH_IP_ADDR, &static_ip.ip);
     esp_netif_str_to_ip4(ETH_NETMASK, &static_ip.netmask);
-    static_ip.gw = static_ip.ip;                 /* we are the gateway of this LAN */
+    /* NOT this board's route to the internet: that is the Wi-Fi netif (see route_prio
+     * below). ESP-IDF's DHCP server copies this field into the "router" option it
+     * sends to LAN devices, and sends no router at all if it is 0.0.0.0. */
+    static_ip.gw = static_ip.ip;
 
     base_cfg.ip_info = &static_ip;
 #if ETH_ENABLE_DHCP_SERVER
@@ -212,6 +266,10 @@ bool eth_manager_start(void)
                                                &eth_event_handler, NULL));
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_ETH_GOT_IP,
                                                &eth_got_ip_handler, NULL));
+
+#if !ETH_USE_DHCP_CLIENT && ETH_ENABLE_DHCP_SERVER
+    eth_configure_dhcps_dns();
+#endif
 
     err = packet_capture_start(s_eth_handle, mac, s_eth_netif);
     if (err != ESP_OK) {
