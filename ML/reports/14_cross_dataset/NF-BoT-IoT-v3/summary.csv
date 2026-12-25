@@ -1,0 +1,3 @@
+threshold,value,recall,fpr,auc
+ours (ToN-IoT 1% FPR),0.5515,0.5545,0.5639,0.3362
+re-chosen 1% FPR here,1.0,0.0,0.0,0.3362

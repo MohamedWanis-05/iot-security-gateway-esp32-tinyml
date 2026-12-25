@@ -1,0 +1,5 @@
+train_vector,benign_rows,false_alarms,fpr,share_of_all_false_alarms
+both,58535,3296,0.0563,0.2317
+novel,147715,9360,0.0634,0.6579
+only_attack,2644,1292,0.4887,0.0908
+only_benign,1213902,280,0.0002,0.0197

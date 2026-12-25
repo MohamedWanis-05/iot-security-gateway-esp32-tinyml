@@ -1,0 +1,6 @@
+cls,rows,flagged_ours,flagged_rechosen,median_score
+benign,51989,0.5639,0.0,0.6891
+ddos,7150882,0.5596,0.0,0.9854
+dos,8034190,0.4786,0.0,1e-04
+reconnaissance,1695132,0.8933,0.0,1.0
+theft,1615,0.2037,0.0,0.0021

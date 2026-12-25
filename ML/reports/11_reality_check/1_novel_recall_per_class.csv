@@ -1,0 +1,10 @@
+attack_v1,size,mean
+backdoor,1280,0.9984
+ddos,26527,1.0
+dos,525,0.9333
+injection,40801,0.983
+mitm,711,0.4838
+password,9546,0.9985
+ransomware,240,0.2292
+scanning,10228,0.2604
+xss,198415,0.9986
