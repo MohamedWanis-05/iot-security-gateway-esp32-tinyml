@@ -1,0 +1,10 @@
+attack_v1,recall_first_half,recall_second_half
+backdoor,0.9993,0.9991
+ddos,1.0,0.9999
+dos,0.9635,0.9623
+injection,0.9727,0.9966
+mitm,0.6674,0.3681
+password,0.9999,1.0
+ransomware,0.5839,0.0268
+scanning,0.9543,0.995
+xss,0.9965,0.997

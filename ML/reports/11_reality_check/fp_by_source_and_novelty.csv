@@ -1,0 +1,9 @@
+src_group,novel,benign_rows,false_alarms,fpr,share_of_all_false_alarms
+never_attacks,False,64146,70,0.0011,0.0049
+never_attacks,True,12276,129,0.0105,0.0091
+other_attacker_ips,False,1097880,2338,0.0021,0.1643
+other_attacker_ips,True,69155,769,0.0111,0.054
+probe_hosts_.30-.32,False,111837,1247,0.0112,0.0876
+probe_hosts_.30-.32,True,62474,4676,0.0748,0.3286
+xss_host_.35,False,1218,1213,0.9959,0.0853
+xss_host_.35,True,3810,3786,0.9937,0.2661

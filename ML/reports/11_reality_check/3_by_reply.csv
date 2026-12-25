@@ -1,0 +1,3 @@
+has_reply,rows,attack_rows,recall,benign_rows,fpr
+False,1444737,816074,0.9742,628663,0.001
+True,2465482,1671349,0.991,794133,0.0171

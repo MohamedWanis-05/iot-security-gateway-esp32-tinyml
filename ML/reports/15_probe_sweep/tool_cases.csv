@@ -1,0 +1,10 @@
+case,flagged_ports,logit_min,logit_max
+"nmap -sS, closed port (win 1024, 44 B, RST)",4/4,11.11,22.22
+"nmap -sS, open port (SYN-ACK, client RST)",0/4,-1.93,-0.81
+"nmap -sS, filtered (no reply)",4/4,9.5,12.72
+"hping3 -S, closed port (win 64, 40 B, RST)",4/4,11.11,22.22
+"hping3 -S, open port",0/4,-1.77,-0.81
+"hping3 --rand-source flood, open port",3/4,-0.48,5.31
+"Linux client, refused (win 64240, 60 B, RST)",0/4,-12.08,-4.83
+"Linux client, server down (3 SYN retries)",0/4,-12.24,-5.47
+"ESP32 device, server down (win 5744, 44 B)",2/4,-3.22,5.15

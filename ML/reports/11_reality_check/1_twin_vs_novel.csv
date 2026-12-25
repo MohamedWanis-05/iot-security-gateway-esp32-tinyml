@@ -1,0 +1,3 @@
+twin_in_train,rows,attack_rows,recall,benign_rows,fpr
+False,435988,288273,0.9683,147715,0.0634
+True,3474231,2199150,0.9878,1275081,0.0038
