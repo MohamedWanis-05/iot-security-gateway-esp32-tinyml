@@ -12,6 +12,12 @@
 /* A TCP flow with FIN seen in both directions is exported after this much silence,
  * so the closing ACK still belongs to it. Check against nProbe on a pcap. */
 #define FLOW_FIN_GRACE_MS 1000
+
+/* Packet times are kept in microseconds; the exported durations are milliseconds,
+ * rounded the way NF-ToN-IoT-v3 does (checked on a ToN-IoT pcap with
+ * tools/flow_replay/compare_with_dataset.py):
+ *   DURATION_IN / DURATION_OUT:  floor(span_us / 1000), 0 for a single packet
+ *   FLOW_DURATION_MILLISECONDS:  the same, but never below 1 (a single-packet flow is 1) */
 /* NUM_PKTS_UP_TO_128_BYTES ... NUM_PKTS_1024_TO_1514_BYTES, by IPv4 Total Length */
 #define FLOW_LEN_BUCKETS 5
 
@@ -23,14 +29,14 @@ typedef struct {
 
 typedef struct {
     flow_key_t key;
-    uint64_t time_ms;
+    uint64_t time_us;
     uint16_t ip_length, tcp_window;
     uint8_t tcp_flags, ttl;
 } packet_metadata_t;
 
 typedef struct {
     uint64_t bytes, packets;
-    uint64_t first_ms, last_ms;     /* DURATION_IN / DURATION_OUT */
+    uint64_t first_us, last_us;     /* DURATION_IN / DURATION_OUT */
     uint16_t max_window;
     uint8_t tcp_flags;
 } flow_direction_t;
@@ -38,7 +44,7 @@ typedef struct {
 typedef struct {
     bool used;
     flow_key_t key;
-    uint64_t first_ms, last_ms;
+    uint64_t first_us, last_us;
     uint16_t min_ip, max_ip;
     uint8_t min_ttl, max_ttl;
     uint32_t len_buckets[FLOW_LEN_BUCKETS];
@@ -56,6 +62,7 @@ typedef void (*flow_emit_fn)(const packet_flow_t *flow);
 extern const char FLOW_CSV_COLUMNS[];
 int flow_format_csv(const packet_flow_t *flow, char *buffer, size_t size);
 
+
 bool packet_parse(const uint8_t *frame, size_t length, packet_metadata_t *packet);
-void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit);
+void flow_table_expire(flow_table_t *table, uint64_t now_us, flow_emit_fn emit);
 void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flow_emit_fn emit);

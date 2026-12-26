@@ -42,22 +42,22 @@ static void test_flows(void)
     packet_metadata_t packet = {
         .key = { .src_ip = 2, .dst_ip = 1, .src_port = 1000, .dst_port = 5005,
                  .protocol = 17 },
-        .time_ms = 10, .ip_length = 30,
+        .time_us = 10000, .ip_length = 30,
     };
     flow_table_update(&table, &packet, record_flow);
     packet.key.src_ip = 3;
     flow_table_update(&table, &packet, record_flow);
     packet.key = (flow_key_t){ .src_ip = 1, .dst_ip = 2, .src_port = 5005,
                                .dst_port = 1000, .protocol = 17 };
-    packet.time_ms = 35;
+    packet.time_us = 35000;
     packet.ip_length = 100;
     flow_table_update(&table, &packet, record_flow);
-    flow_table_expire(&table, FLOW_IDLE_MS + 35, record_flow);
+    flow_table_expire(&table, (uint64_t)FLOW_IDLE_MS * 1000 + 35000, record_flow);
     assert(row_count == 2);
     const packet_flow_t *flow = rows[0].key.src_ip == 2 ? &rows[0] : &rows[1];
     assert(flow->forward.packets == 1 && flow->forward.bytes == 30);
     assert(flow->reverse.packets == 1 && flow->reverse.bytes == 100);
-    assert(flow->first_ms == 10 && flow->last_ms == 35);
+    assert(flow->first_us == 10000 && flow->last_us == 35000);
     assert(flow->min_ip == 30 && flow->max_ip == 100);
 
     packet.key.protocol = 6;

@@ -9,8 +9,13 @@
  *
  * Extra leading columns (not in the firmware log) are added so that flows can
  * be matched against nProbe: IPV4_SRC_ADDR, IPV4_DST_ADDR, FLOW_START_MILLISECONDS.
+ * Extra trailing columns give the flow's and each direction's first and last packet
+ * times in microseconds (FIRST_US ... OUT_LAST_US; 0 for a direction with no packets),
+ * so compare_with_dataset.py can test how the dataset rounds durations.
  *
- * Input: classic pcap (not pcapng), Ethernet link type.
+ * Input: classic pcap (not pcapng). Link types: Ethernet (1), and Linux cooked
+ * capture SLL (113) and SLL2 (276), whose header is replaced by an Ethernet header
+ * carrying the same EtherType before the frame reaches packet_parse.
  *   Convert pcapng with:  editcap -F pcap in.pcapng out.pcap
  *
  * Usage: flow_replay capture.pcap > esp32_flows.csv
@@ -46,7 +51,11 @@ static void emit_flow(const packet_flow_t *flow)
     print_ip(flow->key.src_ip);
     putchar(',');
     print_ip(flow->key.dst_ip);
-    printf(",%" PRIu64 ",%s\n", flow->first_ms, row);
+    /* Trailing microsecond times, for checking the duration rule against the dataset. */
+    printf(",%" PRIu64 ",%s,%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 ",%" PRIu64 "\n",
+           flow->first_us / 1000, row, flow->first_us, flow->last_us,
+           flow->forward.first_us, flow->forward.last_us,
+           flow->reverse.first_us, flow->reverse.last_us);
     s_flow_count++;
 }
 
@@ -80,13 +89,21 @@ int main(int argc, char **argv)
         fprintf(stderr, "error: not a pcap file (magic 0x%08x)\n", gh[0]);
         return 1;
     }
-    uint32_t linktype = swapped ? swap32(gh[5]) : gh[5];
-    if ((linktype & 0xffff) != 1) {
-        fprintf(stderr, "error: link type %u is not Ethernet (1)\n", linktype & 0xffff);
+    uint32_t linktype = (swapped ? swap32(gh[5]) : gh[5]) & 0xffff;
+    /* Linux cooked capture: header length and offset of the EtherType inside it */
+    size_t cooked_header = 0, cooked_type = 0;
+    if (linktype == 113) {
+        cooked_header = 16, cooked_type = 14;          /* SLL */
+    } else if (linktype == 276) {
+        cooked_header = 20, cooked_type = 0;           /* SLL2 */
+    } else if (linktype != 1) {
+        fprintf(stderr, "error: link type %u is not Ethernet (1) or Linux cooked (113, 276)\n",
+                linktype);
         return 1;
     }
 
-    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,%s\n", FLOW_CSV_COLUMNS);
+    printf("IPV4_SRC_ADDR,IPV4_DST_ADDR,FLOW_START_MILLISECONDS,%s,"
+           "FIRST_US,LAST_US,IN_FIRST_US,IN_LAST_US,OUT_FIRST_US,OUT_LAST_US\n", FLOW_CSV_COLUMNS);
 
     static uint8_t frame[MAX_SNAP];
     unsigned long frames = 0, parsed = 0;
@@ -111,11 +128,26 @@ int main(int argc, char **argv)
                     frames, caplen, origlen);
         }
         packet_metadata_t packet;
-        if (!packet_parse(frame, caplen, &packet)) {
+        const uint8_t *eth = frame;
+        size_t eth_len = caplen;
+        if (cooked_header) {
+            /* Rebuild an Ethernet frame: zero MACs, the cooked header's EtherType, payload. */
+            static uint8_t rebuilt[MAX_SNAP];
+            if (caplen < cooked_header) {
+                continue;
+            }
+            memset(rebuilt, 0, 12);
+            rebuilt[12] = frame[cooked_type];
+            rebuilt[13] = frame[cooked_type + 1];
+            memcpy(rebuilt + 14, frame + cooked_header, caplen - cooked_header);
+            eth = rebuilt;
+            eth_len = caplen - cooked_header + 14;
+        }
+        if (!packet_parse(eth, eth_len, &packet)) {
             continue;
         }
         parsed++;
-        packet.time_ms = (uint64_t)rh[0] * 1000 + (nanos ? rh[1] / 1000000 : rh[1] / 1000);
+        packet.time_us = (uint64_t)rh[0] * 1000000 + (nanos ? rh[1] / 1000 : rh[1]);
         flow_table_update(&s_flows, &packet, emit_flow);
     }
     fclose(f);

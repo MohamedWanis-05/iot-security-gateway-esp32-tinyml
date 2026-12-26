@@ -15,12 +15,15 @@ const char FLOW_CSV_COLUMNS[] =
 
 static uint64_t direction_duration(const flow_direction_t *direction)
 {
-    return direction->packets ? direction->last_ms - direction->first_ms : 0;
+    return direction->packets ? (direction->last_us - direction->first_us) / 1000 : 0;
 }
 
 int flow_format_csv(const packet_flow_t *flow, char *buffer, size_t size)
 {
-    uint64_t duration_ms = flow->last_ms - flow->first_ms;
+    uint64_t duration_ms = (flow->last_us - flow->first_us) / 1000;
+    if (duration_ms == 0) {
+        duration_ms = 1;   /* nProbe never reports a flow shorter than 1 ms */
+    }
     double seconds = duration_ms / 1000.0;
     double forward_rate = duration_ms ? flow->forward.bytes / seconds : 0.0;
     double reverse_rate = duration_ms ? flow->reverse.bytes / seconds : 0.0;
@@ -74,14 +77,15 @@ static bool fin_both_ways(const packet_flow_t *flow)
            (flow->forward.tcp_flags & 0x01) != 0 && (flow->reverse.tcp_flags & 0x01) != 0;
 }
 
-void flow_table_expire(flow_table_t *table, uint64_t now_ms, flow_emit_fn emit)
+void flow_table_expire(flow_table_t *table, uint64_t now_us, flow_emit_fn emit)
 {
     for (size_t i = 0; i < FLOW_CAPACITY; ++i) {
         packet_flow_t *flow = &table->entries[i];
-        if (flow->used && now_ms >= flow->last_ms &&
-            (now_ms - flow->last_ms >= FLOW_IDLE_MS ||
-             now_ms - flow->first_ms >= FLOW_ACTIVE_MS ||
-             (fin_both_ways(flow) && now_ms - flow->last_ms >= FLOW_FIN_GRACE_MS))) {
+        if (flow->used && now_us >= flow->last_us &&
+            (now_us - flow->last_us >= (uint64_t)FLOW_IDLE_MS * 1000 ||
+             now_us - flow->first_us >= (uint64_t)FLOW_ACTIVE_MS * 1000 ||
+             (fin_both_ways(flow) &&
+              now_us - flow->last_us >= (uint64_t)FLOW_FIN_GRACE_MS * 1000))) {
             emit(flow);
             flow->used = false;
         }
@@ -100,14 +104,14 @@ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flo
     packet_flow_t *oldest = &table->entries[0];
     bool reverse = false;
 
-    flow_table_expire(table, packet->time_ms, emit);
+    flow_table_expire(table, packet->time_us, emit);
     for (size_t i = 0; i < FLOW_CAPACITY; ++i) {
         packet_flow_t *entry = &table->entries[i];
         if (!entry->used) {
             available = entry;
             continue;
         }
-        if (entry->last_ms < oldest->last_ms) {
+        if (entry->last_us < oldest->last_us) {
             oldest = entry;
         }
         if (same_key(entry->key, key) || same_key(entry->key, reverse_key)) {
@@ -126,7 +130,7 @@ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flo
         reverse = key.protocol == 6 && (packet->tcp_flags & 0x12) == 0x12;
         *flow = (packet_flow_t){
             .used = true, .key = reverse ? reverse_key : key,
-            .first_ms = packet->time_ms, .last_ms = packet->time_ms,
+            .first_us = packet->time_us, .last_us = packet->time_us,
             .min_ip = packet->ip_length, .max_ip = packet->ip_length,
             .min_ttl = packet->ttl, .max_ttl = packet->ttl,
         };
@@ -134,19 +138,19 @@ void flow_table_update(flow_table_t *table, const packet_metadata_t *packet, flo
 
     flow_direction_t *direction = reverse ? &flow->reverse : &flow->forward;
     if (direction->packets == 0) {
-        direction->first_ms = packet->time_ms;
-        direction->last_ms = packet->time_ms;
+        direction->first_us = packet->time_us;
+        direction->last_us = packet->time_us;
     }
-    if (packet->time_ms < direction->first_ms) direction->first_ms = packet->time_ms;
-    if (packet->time_ms > direction->last_ms) direction->last_ms = packet->time_ms;
+    if (packet->time_us < direction->first_us) direction->first_us = packet->time_us;
+    if (packet->time_us > direction->last_us) direction->last_us = packet->time_us;
     direction->packets++;
     direction->bytes += packet->ip_length;
     direction->tcp_flags |= packet->tcp_flags;
     if (packet->tcp_window > direction->max_window) {
         direction->max_window = packet->tcp_window;
     }
-    if (packet->time_ms < flow->first_ms) flow->first_ms = packet->time_ms;
-    if (packet->time_ms > flow->last_ms) flow->last_ms = packet->time_ms;
+    if (packet->time_us < flow->first_us) flow->first_us = packet->time_us;
+    if (packet->time_us > flow->last_us) flow->last_us = packet->time_us;
     if (packet->ip_length < flow->min_ip) flow->min_ip = packet->ip_length;
     if (packet->ip_length > flow->max_ip) flow->max_ip = packet->ip_length;
     if (packet->ttl < flow->min_ttl) flow->min_ttl = packet->ttl;

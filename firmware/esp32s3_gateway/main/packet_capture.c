@@ -25,9 +25,9 @@ static atomic_uint s_dropped;
 static uint8_t s_mac[6];
 static esp_err_t (*s_transmit)(esp_eth_mac_t *, uint8_t *, uint32_t);
 
-static uint64_t time_ms(void)
+static uint64_t time_us(void)
 {
-    return (uint64_t)esp_timer_get_time() / 1000;
+    return (uint64_t)esp_timer_get_time();
 }
 
 static void emit_flow(const packet_flow_t *flow)
@@ -50,7 +50,7 @@ static esp_err_t capture_rx(esp_eth_handle_t handle, uint8_t *buffer, uint32_t l
 {
     packet_metadata_t packet;
     if (packet_parse(buffer, length, &packet)) {
-        packet.time_ms = time_ms();
+        packet.time_us = time_us();
         enqueue(&packet);
     }
     /* In promiscuous mode (port mirroring) the driver also delivers frames meant for other
@@ -78,7 +78,7 @@ static esp_err_t capture_tx(esp_eth_mac_t *mac, uint8_t *buffer, uint32_t length
 {
     packet_metadata_t packet;
     bool parsed = packet_parse(buffer, length, &packet);
-    packet.time_ms = time_ms();
+    packet.time_us = time_us();
     esp_err_t result = s_transmit(mac, buffer, length);
     if (result == ESP_OK && parsed) {
         enqueue(&packet);
@@ -90,21 +90,21 @@ static void capture_task(void *context)
 {
     (void)context;
     ESP_LOGI(TAG, "FLOW_COLUMNS,%s", FLOW_CSV_COLUMNS);
-    uint64_t last_check = time_ms();
+    uint64_t last_check = time_us();
     while (true) {
         packet_metadata_t packet;
         if (xQueueReceive(s_packets, &packet, pdMS_TO_TICKS(250)) == pdPASS) {
             flow_table_update(&s_flows, &packet, emit_flow);
         } else {
-            flow_table_expire(&s_flows, time_ms(), emit_flow);
+            flow_table_expire(&s_flows, time_us(), emit_flow);
         }
-        uint64_t now_ms = time_ms();
-        if (now_ms - last_check >= 1000) {
+        uint64_t now = time_us();
+        if (now - last_check >= 1000000) {
             unsigned dropped = atomic_exchange_explicit(&s_dropped, 0, memory_order_relaxed);
             if (dropped != 0) {
                 ESP_LOGW(TAG, "Dropped %u packet observations in the capture queue", dropped);
             }
-            last_check = now_ms;
+            last_check = now;
         }
     }
 }

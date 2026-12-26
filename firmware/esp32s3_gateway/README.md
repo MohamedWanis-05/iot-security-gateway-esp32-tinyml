@@ -44,7 +44,9 @@ and the five NUM_PKTS_* packet-size counters. LONGEST_FLOW_PKT and
 SHORTEST_FLOW_PKT currently repeat MAX_IP_PKT_LEN and MIN_IP_PKT_LEN.
 
 The byte counters, packet size extrema and packet-size counters use IPv4 Total
-Length. Rates use the
+Length. Packet times are kept in microseconds (esp_timer); durations are exported in
+milliseconds as NF-ToN-IoT-v3 does: DURATION_IN/OUT are floor(span / 1 ms), and
+FLOW_DURATION_MILLISECONDS is the same but never below 1 (a single-packet flow is 1). Rates use the
 whole observed flow duration, with zero for a zero-duration flow. These are
 firmware definitions. Compare the output against the NF-ToN-IoT-v2 exporter
 on the same capture before using it with a trained model.
