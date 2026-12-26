@@ -13,8 +13,24 @@
 #   - new: per-destination table for protected devices (catches floods with random/spoofed sources,
 #     which a per-source table cannot see)
 #   - new: frame-drop counter (SPI throughput is far below a 100 Mbit/s mirror port during floods)
+# CHANGES v0.2 -> v0.2.1 (25 Dec 2026, from the Python reference engine ML/src/edgesentinel_ml/l0/engine.py):
+#   - bitmap hash fixed for firmware/Python parity: bucket = (uint32)(x * 2654435761u) >> (32 - bits)
+#   - dst_host_bitmap counts only destinations INSIDE the protected subnet (browsing many internet hosts is normal)
+#   - ports/hosts bitmaps count probes only (TCP SYN without ACK, UDP, ICMP), not replies
+# CHANGES v0.2.1 -> v0.2.2 (26 Dec 2026, from pcap replay tests):
+#   - destination_table: a device gets an entry when it SENDS a packet (alive); packets to local addresses
+#     without an entry are ignored, so a ping sweep cannot fill the table with empty addresses.
+#     New field last_seen_ms (from reserved); when the table is full, an entry idle >= dst_idle_evict_ms
+#     (default 60 s) is replaced, otherwise the new device is not tracked.
+#   - one incident -> one alert: when a source rule (R1-R3) fires, the targeted device's alert_until_ms is
+#     also set, so an nmap scan is reported as a scan, not also as a SYN flood on the device.
+# CHANGES v0.2.2 -> v0.2.3 (26 Dec 2026, C engine ML/c/l0 written and checked against Python):
+#   - protected_devices (runtime config, up to 16 IPs): tracked from boot and never evicted, so a flood on a
+#     device that has not sent anything yet (filtered port, no replies) is still seen by R4-R7.
+#   - eviction ties (same last_seen_ms) go to the lower IP; uint16 counters saturate at 65535.
+#   - reference C implementation: ML/c/l0/l0_engine.{h,c}, parity vectors from scripts/make_l0_c_vectors.py.
 
-l0_spec_version: "0.2-draft"
+l0_spec_version: "0.2.3-draft"
 
 deployment:
   mode: passive_mirror
@@ -66,7 +82,7 @@ source_table:
     - {name: icmp_pkts,       type: uint16, bytes: 2}
     - {name: prev_window,     type: "uint16[4]", bytes: 8, def: "pkts, tcp_syn, udp_pkts, icmp_pkts of the previous window"}
     - {name: dst_port_bitmap, type: "uint8[32]", bytes: 32, def: "256-bit bitmap of hash(dst_port); popcount ~ distinct ports"}
-    - {name: dst_host_bitmap, type: "uint8[8]",  bytes: 8,  def: "64-bit bitmap of hash(dst_ip); popcount ~ distinct hosts"}
+    - {name: dst_host_bitmap, type: "uint8[8]",  bytes: 8,  def: "64-bit bitmap of hash(dst_ip) for dst inside protected_subnet; popcount ~ distinct local hosts"}
     - {name: alert_until_ms,  type: uint32, bytes: 4}
     - {name: reserved,        type: "uint8[18]", bytes: 18}
   entry_bytes: 96
@@ -90,7 +106,8 @@ destination_table:
     - {name: prev_window,     type: "uint16[4]", bytes: 8}
     - {name: src_host_bitmap, type: "uint8[16]", bytes: 16, def: "128-bit bitmap of hash(src_ip); popcount ~ distinct sources"}
     - {name: alert_until_ms,  type: uint32, bytes: 4}
-    - {name: reserved,        type: "uint8[14]", bytes: 14}
+    - {name: last_seen_ms,    type: uint32, bytes: 4, def: "ts of the last packet FROM the device"}
+    - {name: reserved,        type: "uint8[10]", bytes: 10}
   entry_bytes: 64
   total_ram: "16 x 64 B = 1,024 B"
 

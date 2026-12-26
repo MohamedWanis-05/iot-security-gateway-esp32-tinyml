@@ -3,7 +3,7 @@
 What was decided, when, why, what was rejected, and where the evidence is.
 Owner: Zahraa (ML). Dates are UTC. Paths are relative to `ML/reports/`.
 
-Last updated: 25 Dec 2026 (D14-D17 added).
+Last updated: 26 Dec 2026 (D18 added).
 
 Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a later decision · **Inferred** = deduced from data, not yet confirmed · ⚠ = evidence was only printed to the console, or lives in a git-ignored folder (see the end of this file).
 
@@ -26,6 +26,7 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 | D15 | 22 Dec | Passive monitoring through a port-mirroring switch instead of AP + NAT | Decided |
 | D16 | 22 Dec | INT8 waits for the BoT-IoT and ESP32 capture results | Superseded by D17 |
 | D17 | 25 Dec | INT8 built ahead of the captures, as a provisional hand-off (v1.0-rc1) | Decided |
+| D18 | 25 Dec | L0 rules started before Layer 1 runs on the device (changes the timing in D12) | Decided |
 
 ---
 
@@ -150,9 +151,20 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 
 ---
 
+## D18 - L0 rules start before Layer 1 runs on the device (25 Dec, Zahraa 16:25 UTC, steps 6.1-6.3)
+- **Decision:** write and test the L0 rules on the PC now. D12 had them wait until Layer 1 works on the device; the rest of D12 stands.
+- **Why:** the model misses floods on open ports and UDP floods (D14, D17), so L0 has to carry them, and waiting left little time before the 30 Dec end-to-end run.
+- **Built:** 7 rate and fan-out rules in a Python reference engine, a pcap replay tool, and a C version for the ESP32 (`../configs/l0_spec.yaml` v0.2.3).
+- **Result (simulated traffic only):** normal IoT and laptop traffic raise no alert. The fast port scan, ping sweep, SYN floods and UDP flood are detected in under 0.2 s. The C engine raises the same alerts as Python on all 10 scenarios.
+- **Provisional:** all thresholds, until they are tuned on real mirror-port captures.
+- **Known limits:** a slow scan (one probe every 400 ms) is missed. During a random-source flood the per-source rules are blind. A device that has not sent anything is only watched if its IP is in `protected_devices`.
+- **Evidence:** `16_l0_sim/`, `17_l0_pcap/`, `../artifacts/deploy/l0-v0.2.3/`. Scripts: `../scripts/l0_simulate.py`, `l0_replay_pcap.py`, `make_l0_c_vectors.py`.
+
+---
+
 ## Still open (not decided)
 1. **Training data and threshold.** Recommendation: leave the model unchanged until the capture of normal traffic. If false alarms are low, recalibrate the threshold on it; if they are high, add lab-normal flows to training as benign and retrain.
-2. **Start of the L0 rules.** D12 (after Layer 1 works on the device) still stands. Starting them in parallel has been proposed, not decided.
+2. **L0 thresholds.** To be tuned on real captures, together with the slow-scan limit (D18).
 3. **Test split.** Still unused (D11). To be scored once, on float and INT8 together, after the final model is fixed.
 
 ---

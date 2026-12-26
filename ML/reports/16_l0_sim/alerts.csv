@@ -1,0 +1,11 @@
+scenario,ts_ms,rule,src,dst,value,threshold
+nmap_sS_1000_ports,10060,R1_port_scan,192.168.50.66,192.168.50.10,20,20
+ping_sweep_subnet,10125,R2_host_sweep,192.168.50.66,192.168.50.16,16,16
+hping3_syn_flood_5006,10093,R3_src_syn_flood,192.168.50.66,192.168.50.10,300,300
+hping3_syn_flood_5006,15093,R3_src_syn_flood,192.168.50.66,192.168.50.10,2956,300
+hping3_syn_flood_rand_source,10093,R4_dst_syn_flood,10.123.165.91,192.168.50.10,300,300
+hping3_syn_flood_rand_source,15093,R4_dst_syn_flood,10.9.182.214,192.168.50.10,2956,300
+hping3_udp_flood_5005,10165,R5_dst_udp_flood,192.168.50.66,192.168.50.10,500,500
+hping3_udp_flood_5005,15165,R5_dst_udp_flood,192.168.50.66,192.168.50.10,2900,500
+silent_device_rand_flood_pinned,10093,R4_dst_syn_flood,10.123.165.91,192.168.50.11,300,300
+silent_device_rand_flood_pinned,15093,R4_dst_syn_flood,10.9.182.214,192.168.50.11,2956,300

@@ -1,0 +1,11 @@
+scenario,attack,packets,alerts,rules_fired,ms_to_first_alert,result,src_evictions,sim_s
+normal_iot_device,False,189,0,-,,quiet,0,0.0
+normal_laptop_browsing,False,4307,0,-,,quiet,188,0.0
+nmap_sS_1000_ports,True,2189,1,R1_port_scan x1,60.0,DETECTED,0,0.0
+nmap_slow_T2,True,389,0,-,,MISSED,0,0.0
+ping_sweep_subnet,True,697,1,R2_host_sweep x1,125.0,DETECTED,0,0.0
+hping3_syn_flood_5006,True,60189,2,R3_src_syn_flood x2,93.0,DETECTED,0,0.4
+hping3_syn_flood_rand_source,True,60189,2,R4_dst_syn_flood x2,93.0,DETECTED,29942,0.5
+hping3_udp_flood_5005,True,30189,2,R5_dst_udp_flood x2,165.0,DETECTED,0,0.2
+silent_device_rand_flood,True,30189,0,-,,MISSED,29945,0.3
+silent_device_rand_flood_pinned,True,30189,2,R4_dst_syn_flood x2,93.0,DETECTED,29945,0.4
