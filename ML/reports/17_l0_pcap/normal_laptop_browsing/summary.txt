@@ -1,0 +1,24 @@
+capture: ML\data\l0_test\normal_laptop_browsing.pcapng
+IPv4 packets: 4,307   duration: 57.1 s   peak packets/s: 410
+parse stats: {'frames': 4307, 'ipv4_proto_17': 40, 'ipv4_proto_6': 4267}
+out-of-order timestamps clamped: 0   source-table evictions: 188
+devices tracked (protected subnet 192.168.50.0/24): 1
+
+ALERTS: 0
+  (none)
+
+PEAKS (top 3 IPs per rule; peak_over_threshold >= 1.0 means the rule would fire):
+             rule            ip  peak  threshold  peak_over_threshold
+     R1_port_scan 192.168.50.20     2         20                 0.10
+     R1_port_scan       8.8.8.8     1         20                 0.05
+     R1_port_scan   104.16.8.48     0         20                 0.00
+    R2_host_sweep       8.8.8.8     1         16                 0.06
+    R2_host_sweep 192.168.50.20     0         16                 0.00
+    R2_host_sweep   104.16.8.48     0         16                 0.00
+ R3_src_syn_flood 192.168.50.20    24        300                 0.08
+ R3_src_syn_flood   104.16.8.48     0        300                 0.00
+ R3_src_syn_flood  104.16.3.252     0        300                 0.00
+ R4_dst_syn_flood 192.168.50.20     0        300                 0.00
+ R5_dst_udp_flood 192.168.50.20     1        500                 0.00
+R6_dst_icmp_flood 192.168.50.20     0        100                 0.00
+   R7_distributed 192.168.50.20     0         48                 0.00
