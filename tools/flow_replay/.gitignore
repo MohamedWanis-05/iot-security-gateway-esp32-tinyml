@@ -2,3 +2,6 @@ flow_replay
 flow_replay.exe
 *.pcap
 comparison.csv
+toniot_*.csv
+*_slice.csv
+*.parquet
