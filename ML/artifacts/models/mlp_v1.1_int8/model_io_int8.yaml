@@ -1,0 +1,163 @@
+spec_version: '1.0'
+spec_file: configs/feature_spec_v1.yaml
+float_model: mlp_v1.1_float
+output_variant: logit
+output_meaning: logit (score = sigmoid(value))
+model_bytes: 4888
+c_array: g_edgesentinel_model in model_int8_data.h
+tflm_ops:
+- FULLY_CONNECTED
+inputs:
+- index: 0
+  name: log1p_IN_BYTES
+  mean: 5.176782131195068
+  std: 1.3085272312164307
+- index: 1
+  name: log1p_IN_PKTS
+  mean: 1.090411901473999
+  std: 0.6841904520988464
+- index: 2
+  name: log1p_OUT_BYTES
+  mean: 2.8338308334350586
+  std: 2.776670217514038
+- index: 3
+  name: log1p_OUT_PKTS
+  mean: 0.65878826379776
+  std: 0.8101736903190613
+- index: 4
+  name: log1p_FLOW_DURATION_MILLISECONDS
+  mean: 2.2111148834228516
+  std: 2.7327017784118652
+- index: 5
+  name: log1p_DURATION_IN
+  mean: 1.5231343507766724
+  std: 2.9379467964172363
+- index: 6
+  name: log1p_DURATION_OUT
+  mean: 1.2171396017074585
+  std: 2.6914546489715576
+- index: 7
+  name: L4_DST_PORT_well_known
+  mean: 0.0
+  std: 1.0
+- index: 8
+  name: L4_DST_PORT_registered
+  mean: 0.0
+  std: 1.0
+- index: 9
+  name: L4_DST_PORT_ephemeral
+  mean: 0.0
+  std: 1.0
+- index: 10
+  name: CLIENT_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 11
+  name: CLIENT_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 12
+  name: CLIENT_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 13
+  name: CLIENT_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 14
+  name: CLIENT_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 15
+  name: CLIENT_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 16
+  name: SERVER_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 17
+  name: SERVER_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 18
+  name: SERVER_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 19
+  name: SERVER_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 20
+  name: SERVER_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 21
+  name: SERVER_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 22
+  name: TCP_WIN_MAX_IN_scaled
+  mean: 0.15118196606636047
+  std: 0.19880017638206482
+- index: 23
+  name: TCP_WIN_MAX_OUT_scaled
+  mean: 0.15290088951587677
+  std: 0.27358385920524597
+input_quantization:
+  scale: 0.0392763577401638
+  zero_point: -59
+output_quantization:
+  scale: 0.2502947151660919
+  zero_point: 52
+firmware_pipeline:
+- x = transform(raw flow fields) per feature_spec_v1.yaml (log1p / bits / bucket /
+  scale)
+- x_std[i] = (x[i] - mean[i]) / std[i]
+- q[i] = clamp(round(x_std[i] / input_scale) + input_zero_point, -128, 127)
+- run model; Attack if int8 output > thresholds[default_threshold].int8_output_gt
+thresholds:
+  fpr_0.01:
+    int8_output_gt: 55
+    value_gt: 0.7508841454982758
+  fpr_0.005:
+    int8_output_gt: 60
+    value_gt: 2.0023577213287354
+default_threshold: fpr_0.01
+val_metrics:
+- model: float
+  target_fpr: 0.01
+  recall: 0.98537
+  precision: 0.99424
+  f1: 0.98979
+  fpr: 0.00999
+- model: float
+  target_fpr: 0.005
+  recall: 0.96829
+  precision: 0.99706
+  f1: 0.98246
+  fpr: 0.005
+- model: int8_sigmoid
+  target_fpr: 0.01
+  recall: 0.98506
+  precision: 0.99424
+  f1: 0.98963
+  fpr: 0.00998
+- model: int8_sigmoid
+  target_fpr: 0.005
+  recall: 0.95736
+  precision: 0.99705
+  f1: 0.9768
+  fpr: 0.00494
+- model: int8_logit
+  target_fpr: 0.01
+  recall: 0.98506
+  precision: 0.99424
+  f1: 0.98963
+  fpr: 0.00998
+- model: int8_logit
+  target_fpr: 0.005
+  recall: 0.95736
+  precision: 0.99705
+  f1: 0.9768
+  fpr: 0.00494

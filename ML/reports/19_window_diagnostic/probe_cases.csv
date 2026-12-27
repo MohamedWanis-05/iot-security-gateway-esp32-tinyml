@@ -1,0 +1,145 @@
+variant,seed,case,port,should_flag,flagged
+core,0,"nmap -sS, closed port (RST)",22,True,True
+core,0,"nmap -sS, closed port (RST)",80,True,True
+core,0,"nmap -sS, closed port (RST)",8080,True,True
+core,0,"nmap -sS, closed port (RST)",50000,True,True
+core,0,"nmap -sS, filtered (no reply)",22,True,True
+core,0,"nmap -sS, filtered (no reply)",80,True,True
+core,0,"nmap -sS, filtered (no reply)",8080,True,True
+core,0,"nmap -sS, filtered (no reply)",50000,True,True
+core,0,"nmap -sS, open port (SYN-ACK, RST)",22,True,False
+core,0,"nmap -sS, open port (SYN-ACK, RST)",80,True,False
+core,0,"nmap -sS, open port (SYN-ACK, RST)",8080,True,False
+core,0,"nmap -sS, open port (SYN-ACK, RST)",50000,True,False
+core,0,"hping3 -S, closed port (RST)",22,True,True
+core,0,"hping3 -S, closed port (RST)",80,True,True
+core,0,"hping3 -S, closed port (RST)",8080,True,True
+core,0,"hping3 -S, closed port (RST)",50000,True,True
+core,0,"hping3 -S, open port",22,True,False
+core,0,"hping3 -S, open port",80,True,False
+core,0,"hping3 -S, open port",8080,True,False
+core,0,"hping3 -S, open port",50000,True,False
+core,0,"hping3 --rand-source, open port",22,True,False
+core,0,"hping3 --rand-source, open port",80,True,False
+core,0,"hping3 --rand-source, open port",8080,True,False
+core,0,"hping3 --rand-source, open port",50000,True,False
+core,0,Linux client refused (RST),22,False,False
+core,0,Linux client refused (RST),80,False,False
+core,0,Linux client refused (RST),8080,False,False
+core,0,Linux client refused (RST),50000,False,False
+core,0,"Linux client, server down (3 SYN)",22,False,False
+core,0,"Linux client, server down (3 SYN)",80,False,False
+core,0,"Linux client, server down (3 SYN)",8080,False,False
+core,0,"Linux client, server down (3 SYN)",50000,False,False
+core,0,"ESP32 device, server down (3 SYN)",22,False,True
+core,0,"ESP32 device, server down (3 SYN)",80,False,True
+core,0,"ESP32 device, server down (3 SYN)",8080,False,True
+core,0,"ESP32 device, server down (3 SYN)",50000,False,False
+core,1,"nmap -sS, closed port (RST)",22,True,True
+core,1,"nmap -sS, closed port (RST)",80,True,True
+core,1,"nmap -sS, closed port (RST)",8080,True,True
+core,1,"nmap -sS, closed port (RST)",50000,True,True
+core,1,"nmap -sS, filtered (no reply)",22,True,True
+core,1,"nmap -sS, filtered (no reply)",80,True,True
+core,1,"nmap -sS, filtered (no reply)",8080,True,True
+core,1,"nmap -sS, filtered (no reply)",50000,True,True
+core,1,"nmap -sS, open port (SYN-ACK, RST)",22,True,False
+core,1,"nmap -sS, open port (SYN-ACK, RST)",80,True,False
+core,1,"nmap -sS, open port (SYN-ACK, RST)",8080,True,False
+core,1,"nmap -sS, open port (SYN-ACK, RST)",50000,True,False
+core,1,"hping3 -S, closed port (RST)",22,True,True
+core,1,"hping3 -S, closed port (RST)",80,True,True
+core,1,"hping3 -S, closed port (RST)",8080,True,True
+core,1,"hping3 -S, closed port (RST)",50000,True,True
+core,1,"hping3 -S, open port",22,True,False
+core,1,"hping3 -S, open port",80,True,False
+core,1,"hping3 -S, open port",8080,True,False
+core,1,"hping3 -S, open port",50000,True,False
+core,1,"hping3 --rand-source, open port",22,True,True
+core,1,"hping3 --rand-source, open port",80,True,True
+core,1,"hping3 --rand-source, open port",8080,True,True
+core,1,"hping3 --rand-source, open port",50000,True,False
+core,1,Linux client refused (RST),22,False,False
+core,1,Linux client refused (RST),80,False,False
+core,1,Linux client refused (RST),8080,False,False
+core,1,Linux client refused (RST),50000,False,False
+core,1,"Linux client, server down (3 SYN)",22,False,False
+core,1,"Linux client, server down (3 SYN)",80,False,False
+core,1,"Linux client, server down (3 SYN)",8080,False,False
+core,1,"Linux client, server down (3 SYN)",50000,False,False
+core,1,"ESP32 device, server down (3 SYN)",22,False,True
+core,1,"ESP32 device, server down (3 SYN)",80,False,True
+core,1,"ESP32 device, server down (3 SYN)",8080,False,True
+core,1,"ESP32 device, server down (3 SYN)",50000,False,False
+no_window,0,"nmap -sS, closed port (RST)",22,True,True
+no_window,0,"nmap -sS, closed port (RST)",80,True,True
+no_window,0,"nmap -sS, closed port (RST)",8080,True,True
+no_window,0,"nmap -sS, closed port (RST)",50000,True,True
+no_window,0,"nmap -sS, filtered (no reply)",22,True,True
+no_window,0,"nmap -sS, filtered (no reply)",80,True,True
+no_window,0,"nmap -sS, filtered (no reply)",8080,True,True
+no_window,0,"nmap -sS, filtered (no reply)",50000,True,True
+no_window,0,"nmap -sS, open port (SYN-ACK, RST)",22,True,False
+no_window,0,"nmap -sS, open port (SYN-ACK, RST)",80,True,False
+no_window,0,"nmap -sS, open port (SYN-ACK, RST)",8080,True,False
+no_window,0,"nmap -sS, open port (SYN-ACK, RST)",50000,True,False
+no_window,0,"hping3 -S, closed port (RST)",22,True,True
+no_window,0,"hping3 -S, closed port (RST)",80,True,True
+no_window,0,"hping3 -S, closed port (RST)",8080,True,True
+no_window,0,"hping3 -S, closed port (RST)",50000,True,True
+no_window,0,"hping3 -S, open port",22,True,False
+no_window,0,"hping3 -S, open port",80,True,False
+no_window,0,"hping3 -S, open port",8080,True,False
+no_window,0,"hping3 -S, open port",50000,True,False
+no_window,0,"hping3 --rand-source, open port",22,True,False
+no_window,0,"hping3 --rand-source, open port",80,True,False
+no_window,0,"hping3 --rand-source, open port",8080,True,False
+no_window,0,"hping3 --rand-source, open port",50000,True,False
+no_window,0,Linux client refused (RST),22,False,True
+no_window,0,Linux client refused (RST),80,False,True
+no_window,0,Linux client refused (RST),8080,False,False
+no_window,0,Linux client refused (RST),50000,False,True
+no_window,0,"Linux client, server down (3 SYN)",22,False,True
+no_window,0,"Linux client, server down (3 SYN)",80,False,True
+no_window,0,"Linux client, server down (3 SYN)",8080,False,False
+no_window,0,"Linux client, server down (3 SYN)",50000,False,False
+no_window,0,"ESP32 device, server down (3 SYN)",22,False,False
+no_window,0,"ESP32 device, server down (3 SYN)",80,False,False
+no_window,0,"ESP32 device, server down (3 SYN)",8080,False,False
+no_window,0,"ESP32 device, server down (3 SYN)",50000,False,False
+no_window,1,"nmap -sS, closed port (RST)",22,True,True
+no_window,1,"nmap -sS, closed port (RST)",80,True,True
+no_window,1,"nmap -sS, closed port (RST)",8080,True,True
+no_window,1,"nmap -sS, closed port (RST)",50000,True,True
+no_window,1,"nmap -sS, filtered (no reply)",22,True,True
+no_window,1,"nmap -sS, filtered (no reply)",80,True,True
+no_window,1,"nmap -sS, filtered (no reply)",8080,True,True
+no_window,1,"nmap -sS, filtered (no reply)",50000,True,True
+no_window,1,"nmap -sS, open port (SYN-ACK, RST)",22,True,False
+no_window,1,"nmap -sS, open port (SYN-ACK, RST)",80,True,False
+no_window,1,"nmap -sS, open port (SYN-ACK, RST)",8080,True,False
+no_window,1,"nmap -sS, open port (SYN-ACK, RST)",50000,True,False
+no_window,1,"hping3 -S, closed port (RST)",22,True,True
+no_window,1,"hping3 -S, closed port (RST)",80,True,True
+no_window,1,"hping3 -S, closed port (RST)",8080,True,True
+no_window,1,"hping3 -S, closed port (RST)",50000,True,True
+no_window,1,"hping3 -S, open port",22,True,False
+no_window,1,"hping3 -S, open port",80,True,False
+no_window,1,"hping3 -S, open port",8080,True,False
+no_window,1,"hping3 -S, open port",50000,True,False
+no_window,1,"hping3 --rand-source, open port",22,True,False
+no_window,1,"hping3 --rand-source, open port",80,True,False
+no_window,1,"hping3 --rand-source, open port",8080,True,False
+no_window,1,"hping3 --rand-source, open port",50000,True,False
+no_window,1,Linux client refused (RST),22,False,True
+no_window,1,Linux client refused (RST),80,False,True
+no_window,1,Linux client refused (RST),8080,False,False
+no_window,1,Linux client refused (RST),50000,False,False
+no_window,1,"Linux client, server down (3 SYN)",22,False,True
+no_window,1,"Linux client, server down (3 SYN)",80,False,True
+no_window,1,"Linux client, server down (3 SYN)",8080,False,False
+no_window,1,"Linux client, server down (3 SYN)",50000,False,False
+no_window,1,"ESP32 device, server down (3 SYN)",22,False,True
+no_window,1,"ESP32 device, server down (3 SYN)",80,False,True
+no_window,1,"ESP32 device, server down (3 SYN)",8080,False,False
+no_window,1,"ESP32 device, server down (3 SYN)",50000,False,False

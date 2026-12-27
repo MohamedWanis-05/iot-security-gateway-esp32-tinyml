@@ -13,6 +13,8 @@ Expected outputs come from the TFLite reference kernels (no XNNPACK), the closes
 
 Run from the repo root with the venv active:
     python ML\\scripts\\make_handoff.py
+    v1.1 candidate:  python ML\\scripts\\make_handoff.py --src mlp_v1.1_int8 --version v1.1-rc1 --iot ML\\data\\external\\iot23
+    (--iot adds 2 golden rows per real IoT device)
 """
 from __future__ import annotations
 
@@ -27,6 +29,7 @@ import pandas as pd
 import yaml
 
 from edgesentinel_ml.config import ML_ROOT, load_paths
+from edgesentinel_ml.data.iot_benign import read_devices
 from edgesentinel_ml.data.load import load_split
 from edgesentinel_ml.features.spec import load_spec, raw_columns, transform
 
@@ -65,8 +68,17 @@ def c_floats(v) -> str:
 
 
 def main() -> int:
+    import argparse
+    from pathlib import Path
+    global VERSION
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", default="mlp_v1_int8")
+    ap.add_argument("--version", default=VERSION)
+    ap.add_argument("--iot", type=Path, nargs="*", default=[])
+    args = ap.parse_args()
+    VERSION = args.version
     paths = load_paths()
-    src = paths["models"] / "mlp_v1_int8"
+    src = paths["models"] / args.src
     out = paths["deploy"] / VERSION
     out.mkdir(parents=True, exist_ok=True)
     io = yaml.safe_load((src / "model_io_int8.yaml").read_text(encoding="utf-8"))
@@ -88,6 +100,11 @@ def main() -> int:
         k = 8 if str(c) == "benign" else 2
         idx = rng.choice(g.index.to_numpy(), size=min(k, len(g)), replace=False)
         picks.append(g.loc[idx, raw].assign(case=[f"val_{c}" for _ in idx]))
+    if args.iot:
+        dev, _ = read_devices(args.iot, raw)
+        for d, x in dev.items():
+            idx = rng.choice(len(x), size=min(2, len(x)), replace=False)
+            picks.append(x.iloc[idx][raw].assign(case=[f"iot_{d}" for _ in idx]))
     edge = pd.DataFrame([{**v, "case": n} for n, v in EDGE_CASES])
     gv = pd.concat(picks + [edge], ignore_index=True)
     gv[raw] = gv[raw].astype("int64")
@@ -150,7 +167,7 @@ def main() -> int:
 
 Created {datetime.now(timezone.utc):%Y-%m-%d %H:%M} UTC. **Provisional:** the threshold and possibly the training data
 will change after the normal-traffic capture. The file layout and the pipeline below will not.
-
+{"" if VERSION == "v1.0-rc1" else chr(10) + "**Drop-in replacement for v1.0-rc1:** same files, same pipeline, same 24 inputs. Only the model array, mean/std, quantization constants, threshold and golden vectors change. Re-run both acceptance checks below." + chr(10)}
 ## Files
 | File | What it is |
 |---|---|

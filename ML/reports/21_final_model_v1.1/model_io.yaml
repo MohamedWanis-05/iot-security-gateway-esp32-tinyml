@@ -1,0 +1,186 @@
+spec_version: '1.0'
+spec_file: configs/feature_spec_v1.yaml
+created_utc: '2026-12-27T16:07:32+00:00'
+architecture:
+  hidden:
+  - 32
+  - 16
+  activation: relu
+  output: sigmoid
+  params: 1345
+  seed: 0
+  epochs: 23
+training:
+  rows: 17910651
+  holdout_rows: 1991584
+  labels: label_v1
+  excluded: dns_noise
+  class_weight: balanced
+  iot_benign:
+    sources:
+    - ML\data\external\iot23
+    - ML\data\external\unsw_iot
+    share_of_benign: 0.2
+    rows: 1659924
+    devices:
+      CTU-Honeypot-Capture-4-1: 1580
+      CTU-Honeypot-Capture-5-1: 1591
+      CTU-Honeypot-Capture-7-2: 742
+      Amazon_Echo: 44643
+      Belkin_wemo_motion_sensor: 58013
+      Belkin_Wemo_switch: 40588
+      Dropcam: 5108
+      HP_Printer: 6915
+      iHome: 1297
+      Insteon_Camera: 25540
+      Light_Bulbs_LiFX_Smart_Bulb: 5104
+      Netatmo_weather_station: 7126
+      Netatmo_Welcome: 10897
+      PIX_STAR_Photo_frame: 6086
+      Samsung_SmartCam: 32718
+      Smart_Things: 7274
+      TP_Link_Day_Night_Cloud_camera: 12087
+      TP_Link_Smart_plug: 3308
+      Triby_Speaker: 10930
+      Withings_Aura_smart_sleep_sensor: 3460
+      Withings_Smart_Baby_Monitor: 9790
+    note: false alarms on real devices are reported from step 7.4 (held-out devices)
+inputs:
+- index: 0
+  name: log1p_IN_BYTES
+  mean: 5.176782131195068
+  std: 1.3085272312164307
+- index: 1
+  name: log1p_IN_PKTS
+  mean: 1.090411901473999
+  std: 0.6841904520988464
+- index: 2
+  name: log1p_OUT_BYTES
+  mean: 2.8338308334350586
+  std: 2.776670217514038
+- index: 3
+  name: log1p_OUT_PKTS
+  mean: 0.65878826379776
+  std: 0.8101736903190613
+- index: 4
+  name: log1p_FLOW_DURATION_MILLISECONDS
+  mean: 2.2111148834228516
+  std: 2.7327017784118652
+- index: 5
+  name: log1p_DURATION_IN
+  mean: 1.5231343507766724
+  std: 2.9379467964172363
+- index: 6
+  name: log1p_DURATION_OUT
+  mean: 1.2171396017074585
+  std: 2.6914546489715576
+- index: 7
+  name: L4_DST_PORT_well_known
+  mean: 0.0
+  std: 1.0
+- index: 8
+  name: L4_DST_PORT_registered
+  mean: 0.0
+  std: 1.0
+- index: 9
+  name: L4_DST_PORT_ephemeral
+  mean: 0.0
+  std: 1.0
+- index: 10
+  name: CLIENT_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 11
+  name: CLIENT_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 12
+  name: CLIENT_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 13
+  name: CLIENT_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 14
+  name: CLIENT_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 15
+  name: CLIENT_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 16
+  name: SERVER_TCP_FLAGS_FIN
+  mean: 0.0
+  std: 1.0
+- index: 17
+  name: SERVER_TCP_FLAGS_SYN
+  mean: 0.0
+  std: 1.0
+- index: 18
+  name: SERVER_TCP_FLAGS_RST
+  mean: 0.0
+  std: 1.0
+- index: 19
+  name: SERVER_TCP_FLAGS_PSH
+  mean: 0.0
+  std: 1.0
+- index: 20
+  name: SERVER_TCP_FLAGS_ACK
+  mean: 0.0
+  std: 1.0
+- index: 21
+  name: SERVER_TCP_FLAGS_URG
+  mean: 0.0
+  std: 1.0
+- index: 22
+  name: TCP_WIN_MAX_IN_scaled
+  mean: 0.15118196606636047
+  std: 0.19880017638206482
+- index: 23
+  name: TCP_WIN_MAX_OUT_scaled
+  mean: 0.15290088951587677
+  std: 0.27358385920524597
+standardise: x_std = (x_transformed - mean) / std; binary inputs have mean 0, std
+  1
+output: attack score in [0, 1]; Attack if score > threshold
+thresholds:
+  fpr_0.01: 0.6126372814178467
+  fpr_0.005: 0.8689284920692444
+default_threshold: fpr_0.01
+val_metrics:
+  fpr_0.01:
+    clean:
+      recall: 0.98537
+      precision: 0.99424
+      f1: 0.98979
+      fpr: 0.00999
+    with_dns:
+      recall: 0.90603
+      precision: 0.99424
+      f1: 0.94809
+      fpr: 0.00999
+    excl_relabelled:
+      recall: 0.97372
+      precision: 0.98957
+      f1: 0.98158
+      fpr: 0.00999
+    dns_noise_scored_attack: 0.0
+  fpr_0.005:
+    clean:
+      recall: 0.96829
+      precision: 0.99706
+      f1: 0.98246
+      fpr: 0.005
+    with_dns:
+      recall: 0.89032
+      precision: 0.99706
+      f1: 0.94067
+      fpr: 0.005
+    excl_relabelled:
+      recall: 0.94301
+      precision: 0.99458
+      f1: 0.96811
+      fpr: 0.005
+    dns_noise_scored_attack: 0.0

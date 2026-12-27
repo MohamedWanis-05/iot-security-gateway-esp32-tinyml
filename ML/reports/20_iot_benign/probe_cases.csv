@@ -1,0 +1,145 @@
+model,case,should_flag,flagged
+baseline,"nmap -sS, closed port (RST)",True,True
+baseline,"nmap -sS, closed port (RST)",True,True
+baseline,"nmap -sS, closed port (RST)",True,True
+baseline,"nmap -sS, closed port (RST)",True,True
+baseline,"nmap -sS, filtered (no reply)",True,True
+baseline,"nmap -sS, filtered (no reply)",True,True
+baseline,"nmap -sS, filtered (no reply)",True,True
+baseline,"nmap -sS, filtered (no reply)",True,True
+baseline,"nmap -sS, open port (SYN-ACK, RST)",True,False
+baseline,"nmap -sS, open port (SYN-ACK, RST)",True,False
+baseline,"nmap -sS, open port (SYN-ACK, RST)",True,False
+baseline,"nmap -sS, open port (SYN-ACK, RST)",True,False
+baseline,"hping3 -S, closed port (RST)",True,True
+baseline,"hping3 -S, closed port (RST)",True,True
+baseline,"hping3 -S, closed port (RST)",True,True
+baseline,"hping3 -S, closed port (RST)",True,True
+baseline,"hping3 -S, open port",True,False
+baseline,"hping3 -S, open port",True,False
+baseline,"hping3 -S, open port",True,False
+baseline,"hping3 -S, open port",True,False
+baseline,"hping3 --rand-source, open port",True,False
+baseline,"hping3 --rand-source, open port",True,False
+baseline,"hping3 --rand-source, open port",True,True
+baseline,"hping3 --rand-source, open port",True,False
+baseline,Linux client refused (RST),False,False
+baseline,Linux client refused (RST),False,False
+baseline,Linux client refused (RST),False,False
+baseline,Linux client refused (RST),False,False
+baseline,"Linux client, server down (3 SYN)",False,False
+baseline,"Linux client, server down (3 SYN)",False,False
+baseline,"Linux client, server down (3 SYN)",False,False
+baseline,"Linux client, server down (3 SYN)",False,False
+baseline,"ESP32 device, server down (3 SYN)",False,True
+baseline,"ESP32 device, server down (3 SYN)",False,True
+baseline,"ESP32 device, server down (3 SYN)",False,True
+baseline,"ESP32 device, server down (3 SYN)",False,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,True
+with_iot,"hping3 --rand-source, open port",True,True
+with_iot,"hping3 --rand-source, open port",True,True
+with_iot,"hping3 --rand-source, open port",True,True
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, closed port (RST)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, filtered (no reply)",True,True
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"nmap -sS, open port (SYN-ACK, RST)",True,False
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, closed port (RST)",True,True
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 -S, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,"hping3 --rand-source, open port",True,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,Linux client refused (RST),False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"Linux client, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
+with_iot,"ESP32 device, server down (3 SYN)",False,False
