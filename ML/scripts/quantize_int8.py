@@ -117,11 +117,16 @@ def c_array(data: bytes, name: str) -> str:
 
 
 def main() -> int:
+    import argparse
     import keras
 
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--src", default="mlp_v1_float", help="float model folder under ML/artifacts/models")
+    ap.add_argument("--out", default="mlp_v1_int8", help="INT8 output folder under ML/artifacts/models")
+    args = ap.parse_args()
     paths = load_paths()
-    src = paths["models"] / "mlp_v1_float"
-    out = paths["models"] / "mlp_v1_int8"
+    src = paths["models"] / args.src
+    out = paths["models"] / args.out
     out.mkdir(parents=True, exist_ok=True)
     pd.set_option("display.width", 240, "display.max_columns", 30)
     t0 = time.time()
@@ -184,7 +189,7 @@ def main() -> int:
     (out / "model_int8.tflite").write_bytes(b["bytes"])
     (out / "model_int8_data.h").write_text(c_array(b["bytes"], "g_edgesentinel_model"), encoding="utf-8")
     io8 = {
-        "spec_version": io["spec_version"], "spec_file": io["spec_file"], "float_model": "mlp_v1_float",
+        "spec_version": io["spec_version"], "spec_file": io["spec_file"], "float_model": args.src,
         "output_variant": best,
         "output_meaning": "logit (score = sigmoid(value))" if best == "logit" else "sigmoid score in [0, 1]",
         "model_bytes": len(b["bytes"]), "c_array": "g_edgesentinel_model in model_int8_data.h",

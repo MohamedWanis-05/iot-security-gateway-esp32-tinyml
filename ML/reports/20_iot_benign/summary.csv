@@ -1,0 +1,5 @@
+model,fold,seed,iot_train_devices,iot_rows,epochs,val_recall@1%FPR,CTU-IoT-Malware-Capture-34-1 flagged %
+baseline,,0,0,0,28,0.99,0.38
+with_iot,0.0,0,14,272969,30,0.9896,0.13
+with_iot,1.0,0,14,272969,33,0.985,0.11
+with_iot,2.0,0,14,272969,27,0.9892,0.11

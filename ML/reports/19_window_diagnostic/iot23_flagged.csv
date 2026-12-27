@@ -1,0 +1,17 @@
+variant,seed,capture,flows,flagged,tcp_flows,tcp_flagged,udp_flagged
+core,0,Philips Hue (benign),1580,774,775,774,0
+core,0,Amazon Echo (benign),1591,219,689,219,0
+core,0,Somfy door lock (benign),742,2,693,1,1
+core,0,Mirai capture (mixed),7163,26,5351,21,5
+core,1,Philips Hue (benign),1580,776,775,774,2
+core,1,Amazon Echo (benign),1591,183,689,162,0
+core,1,Somfy door lock (benign),742,2,693,0,2
+core,1,Mirai capture (mixed),7163,45,5351,28,17
+no_window,0,Philips Hue (benign),1580,772,775,772,0
+no_window,0,Amazon Echo (benign),1591,355,689,355,0
+no_window,0,Somfy door lock (benign),742,2,693,1,1
+no_window,0,Mirai capture (mixed),7163,267,5351,266,1
+no_window,1,Philips Hue (benign),1580,772,775,772,0
+no_window,1,Amazon Echo (benign),1591,402,689,402,0
+no_window,1,Somfy door lock (benign),742,2,693,1,1
+no_window,1,Mirai capture (mixed),7163,265,5351,265,0

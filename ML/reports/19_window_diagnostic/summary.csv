@@ -1,0 +1,5 @@
+variant,seed,inputs,epochs,val_recall@1%FPR,val_fpr,Philips Hue (benign) flagged %,Amazon Echo (benign) flagged %,Somfy door lock (benign) flagged %,Mirai capture (mixed) flagged %
+core,0,24,31,0.98533,0.01,48.99,13.76,0.27,0.36
+core,1,24,19,0.98998,0.00998,49.11,11.5,0.27,0.63
+no_window,0,22,30,0.97264,0.01,48.86,22.31,0.27,3.73
+no_window,1,22,29,0.97658,0.01,48.86,25.27,0.27,3.7

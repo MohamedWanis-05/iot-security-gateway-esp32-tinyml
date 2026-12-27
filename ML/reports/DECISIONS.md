@@ -3,7 +3,7 @@
 What was decided, when, why, what was rejected, and where the evidence is.
 Owner: Zahraa (ML). Dates are UTC. Paths are relative to `ML/reports/`.
 
-Last updated: 27 Dec 2026 (D19 added).
+Last updated: 27 Dec 2026 (D19, D20 added).
 
 Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a later decision · **Inferred** = deduced from data, not yet confirmed · ⚠ = evidence was only printed to the console, or lives in a git-ignored folder (see the end of this file).
 
@@ -28,6 +28,7 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 | D17 | 25 Dec | INT8 built ahead of the captures, as a provisional hand-off (v1.0-rc1) | Decided |
 | D18 | 25 Dec | L0 rules started before Layer 1 runs on the device (changes the timing in D12) | Decided |
 | D19 | 27 Dec | Add L0 rule R8: UDP flood sent out by a protected device | Decided |
+| D20 | 27 Dec | Model v1.1 replaces v1.0: benign flows from 21 real IoT devices added to training (hand-off v1.1-rc1) | Decided |
 
 ---
 
@@ -168,12 +169,24 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 - **Known limit:** an outbound UDP flood to random ports is reported as a port scan (R1).
 - **Evidence:** `16_l0_sim/`, `../artifacts/deploy/l0-v0.2.4/`. The IoT-23 results are not in this repo; `l0_replay_pcap.py` reproduces them from the public pcaps.
 
+## D20 - Model v1.1 replaces v1.0: benign flows from real IoT devices in training (27 Dec, Zahraa 16:19 UTC, steps 7.2, 7.4-7.6)
+- **Decision:** v1.1 (hand-off `v1.1-rc1`) replaces v1.0 on the ESP32. The v1.0 files and hand-off v1.0-rc1 stay in the repo, unchanged, for comparison.
+- **Problem:** the v1.0 model flags normal traffic of real IoT devices: Philips Hue 48.9%, Amazon Echo 11-22%, Withings, iHome and SmartThings 20-66% of flows (public IoT-23 and UNSW 2016 captures, run through the firmware flow code `tools/flow_replay`).
+- **Cause (step 7.2):** ToN-IoT's benign class has almost no real-device TCP traffic. The TCP window values of these devices (4015, 5744, 1403) have 0 training rows, while window 29200 (Kali) and 1024 (nmap) are mostly attack. Removing the window feature is worse: dos recall 0.978 -> 0.525, Hue still 49%, Echo 12.6% -> 23.8%. Rejected.
+- **Fix:** add benign flows of 21 real devices (IoT-23: Hue, Echo, Somfy; UNSW 2016: 18 devices), resampled equally per device to 20% of the benign training rows. Spec v1 is unchanged (same 12 raw features, 24 inputs, 1% FPR on ToN-IoT clean val).
+- **Held-out result (step 7.6, the number to report):** each device scored by a model that never saw it. Folds are grouped so that the same vendor/product (e.g. Echo in both datasets) and devices whose files share flows (Belkin x2 + Samsung SmartCam: 13k-41k identical flows) are always held out together: 21 devices, 14 groups, 3 folds. Mean false alarms 15.1% -> 2.6%, median 8.95% -> 0.09%, devices above 5%: 11 -> 4 (still high: Withings Aura 20.8%, UNSW Echo 14.3%, Hue 8.9%, Netatmo Welcome 5.1%). One seed, 3M-row sample.
+- **Final v1.1 (step 7.5, all 21 devices, 3 seeds within 0.0002):** ToN-IoT clean val recall at 1% FPR float 0.9854 (v1.0 0.9855), INT8 0.9851. Per class (INT8): dos 0.963, scanning 0.975, injection 0.984, others >= 0.994; **mitm 0.405 and ransomware 0.233 are lower than v1.0** (tiny classes, a few hundred val rows; both were already weak). xss at 0.5% FPR improves (0.62 -> 0.72 INT8).
+- **Tool cases (step 5.3 probes):** nmap -sS closed / filtered and hping3 closed still caught; the ESP32 "server down" false alarm is gone. SYN to an open port is still missed by the model, so L0 (R3/R4) carries it.
+- **INT8:** logit variant, 4,888 B. Input quantization (0.0392764, -59), output (0.250295, 52); thresholds and standardization in `edgesentinel_model_io.h`. **All model headers change together; do not mix with v1.0-rc1 files.** 76 golden vectors: the 34 kinds of row in v1.0-rc1 (incl. 8 edge cases) + 2 per IoT device (42); the 8 edge-case decisions are the same as v1.0-rc1 and all `iot_` rows are benign.
+- **Limits:** the 21 devices are a convenience sample (2016-2019 consumer devices, not our lab devices); the seen-device check after training (<= 2.3%) is not evidence. Device CSVs are not in the repo (public sources: IoT-23 v2 at mcfp.felk.cvut.cz, UNSW IoT traces 2016 at iotanalytics.unsw.edu.au, converted with `tools/flow_replay` at 7afa303).
+- **Evidence:** `19_window_diagnostic/`, `20_iot_benign/` (grouped folds), `21_final_model_v1.1/`, `../artifacts/models/mlp_v1.1_int8/`, `../artifacts/deploy/v1.1-rc1/`. Scripts: `../scripts/window_diagnostic.py`, `iot_benign_experiment.py`, `train_final_mlp.py --iot`, `quantize_int8.py --src`, `make_handoff.py --version`.
+
 ---
 
 ## Still open (not decided)
-1. **Training data and threshold.** Recommendation: leave the model unchanged until the capture of normal traffic. If false alarms are low, recalibrate the threshold on it; if they are high, add lab-normal flows to training as benign and retrain.
+1. **Lab normal traffic.** Check v1.1 false alarms on our own lab capture of normal traffic when it exists (D20); recalibrate the threshold only if needed.
 2. **L0 thresholds.** To be tuned on real captures, together with the slow-scan limit (D18).
-3. **Test split.** Still unused (D11). To be scored once, on float and INT8 together, after the final model is fixed.
+3. **Test split.** Still unused (D11). To be scored once, on float and INT8 together, on v1.1 (D20), when no more model changes are planned.
 
 ---
 
