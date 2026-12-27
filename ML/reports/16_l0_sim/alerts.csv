@@ -7,5 +7,7 @@ hping3_syn_flood_rand_source,10093,R4_dst_syn_flood,10.123.165.91,192.168.50.10,
 hping3_syn_flood_rand_source,15093,R4_dst_syn_flood,10.9.182.214,192.168.50.10,2956,300
 hping3_udp_flood_5005,10165,R5_dst_udp_flood,192.168.50.66,192.168.50.10,500,500
 hping3_udp_flood_5005,15165,R5_dst_udp_flood,192.168.50.66,192.168.50.10,2900,500
+device_udp_flood_outbound,10235,R8_src_udp_flood,192.168.50.10,203.0.113.7,500,500
+device_udp_flood_outbound,15235,R8_src_udp_flood,192.168.50.10,203.0.113.7,2312,500
 silent_device_rand_flood_pinned,10093,R4_dst_syn_flood,10.123.165.91,192.168.50.11,300,300
 silent_device_rand_flood_pinned,15093,R4_dst_syn_flood,10.9.182.214,192.168.50.11,2956,300

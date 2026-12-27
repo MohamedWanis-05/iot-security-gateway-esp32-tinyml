@@ -1,4 +1,4 @@
-"""L0 reference engine - mirrors configs/l0_spec.yaml v0.2.3 so the firmware can be checked against it.
+"""L0 reference engine - mirrors configs/l0_spec.yaml v0.2.4 so the firmware can be checked against it.
 
 Per packet: update a per-source table (64 entries, LRU) and, for packets to a protected device, a
 per-destination table (16 entries). Counters live in fixed windows (window_ms); the rate a rule sees is a
@@ -55,6 +55,7 @@ class L0Config:
     scan_distinct_ports: int = 20      # R1 port scan: distinct dst ports (of 256 buckets)
     sweep_distinct_hosts: int = 16     # R2 host sweep: distinct dst hosts (of 64 buckets)
     src_syn_rate: int = 300            # R3 SYN flood from one source
+    src_udp_rate: int = 500            # R8 UDP flood SENT BY a protected device (infected device, e.g. Mirai)
     # per protected destination
     dst_syn_rate: int = 300            # R4 SYN flood on a device (any sources, incl. spoofed)
     dst_udp_rate: int = 500            # R5 UDP flood on a device
@@ -172,6 +173,8 @@ class L0Engine:
         checks = [("R1_port_scan", popcount(e.ports), c.scan_distinct_ports),
                   ("R2_host_sweep", popcount(e.hosts), c.sweep_distinct_hosts),
                   ("R3_src_syn_flood", self._rate(e.syn, e.prev[1], now, e.win_start), c.src_syn_rate)]
+        if self.local(p.src) and not self.local(p.dst):   # our device flooding OUTWARD (inside the subnet: R5)
+            checks.append(("R8_src_udp_flood", self._rate(e.udp, e.prev[2], now, e.win_start), c.src_udp_rate))
         for rule, v, _ in checks:
             self._peak(rule, p.src, v)
         if now >= e.alert_until:

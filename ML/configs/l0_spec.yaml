@@ -29,8 +29,15 @@
 #     device that has not sent anything yet (filtered port, no replies) is still seen by R4-R7.
 #   - eviction ties (same last_seen_ms) go to the lower IP; uint16 counters saturate at 65535.
 #   - reference C implementation: ML/c/l0/l0_engine.{h,c}, parity vectors from scripts/make_l0_c_vectors.py.
+# CHANGES v0.2.3 -> v0.2.4 (27 Dec 2026, R8 approved by Zahraa 27 Dec):
+#   - NEW rule R8_src_udp_flood: a source INSIDE the protected subnet sends UDP (on a packet to a destination
+#     OUTSIDE the subnet; floods inside the subnet stay R5) at >= src_udp_rate (default
+#     500/s, PROVISIONAL). Catches an infected device flooding outward (IoT-23 Mirai capture 34-1: ~2,300
+#     UDP/s to one internet host, previously no alert). Uses the existing udp_pkts / prev_window counters:
+#     no new RAM. Checked after R1-R3, same cooldown. Known limit: a UDP flood with random destination ports
+#     crosses R1 (20 distinct ports) first and is reported as a port scan (still an alert).
 
-l0_spec_version: "0.2.3-draft"
+l0_spec_version: "0.2.4-draft"
 
 deployment:
   mode: passive_mirror

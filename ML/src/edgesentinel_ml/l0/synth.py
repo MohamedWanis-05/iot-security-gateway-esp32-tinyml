@@ -96,6 +96,16 @@ def syn_flood(pps=20000, seconds=10, port=5006, rand_source=False, start=10_000,
     return sorted(pk)
 
 
+def device_udp_flood_out(pps=2300, seconds=10, start=10_000, seed=6, max_pps=3000):
+    """Infected device floods an internet host with UDP (like Mirai in IoT-23 capture 34-1: ~2,300/s to one
+    host, almost all to one port). A flood with RANDOM ports would be reported as R1 port scan instead."""
+    rng = np.random.default_rng(seed)
+    n = min(pps, max_pps) * seconds
+    ts = start + np.sort(rng.integers(0, seconds * 1000, n))
+    victim = IP("203.0.113.7")
+    return [Packet(int(t), DEV, victim, UDP, 5376, 0, 540) for t in ts]
+
+
 def udp_flood(pps=20000, seconds=10, port=5005, start=10_000, seed=5, max_pps=3000):
     """hping3 --udp --flood -p 5005 against the device."""
     rng = np.random.default_rng(seed)
@@ -126,6 +136,7 @@ SCENARIOS = {
     "hping3_syn_flood_5006": (lambda: _mix(normal_iot(), syn_flood()), True),
     "hping3_syn_flood_rand_source": (lambda: _mix(normal_iot(), syn_flood(rand_source=True)), True),
     "hping3_udp_flood_5005": (lambda: _mix(normal_iot(), udp_flood()), True),
+    "device_udp_flood_outbound": (lambda: _mix(normal_iot(), device_udp_flood_out()), True),
     # spoofed flood on a device that never sends (filtered port): only device rules could see it
     "silent_device_rand_flood": (silent_flood, True),
     "silent_device_rand_flood_pinned": (silent_flood, True, {"protected_devices": ("192.168.50.11",)}),

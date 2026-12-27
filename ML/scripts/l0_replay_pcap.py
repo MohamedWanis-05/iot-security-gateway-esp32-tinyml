@@ -27,7 +27,7 @@ from edgesentinel_ml.l0.pcap import read_packets
 THRESH = {"R1_port_scan": "scan_distinct_ports", "R2_host_sweep": "sweep_distinct_hosts",
           "R3_src_syn_flood": "src_syn_rate", "R4_dst_syn_flood": "dst_syn_rate",
           "R5_dst_udp_flood": "dst_udp_rate", "R6_dst_icmp_flood": "dst_icmp_rate",
-          "R7_distributed": "dst_distinct_srcs"}
+          "R7_distributed": "dst_distinct_srcs", "R8_src_udp_flood": "src_udp_rate"}
 ip = lambda x: str(ipaddress.ip_address(int(x)))
 
 

@@ -31,6 +31,7 @@ void l0_config_default(l0_config_t *c) {
     c->scan_distinct_ports = 20;
     c->sweep_distinct_hosts = 16;
     c->src_syn_rate = 300;
+    c->src_udp_rate = 500;
     c->dst_syn_rate = 300;
     c->dst_udp_rate = 500;
     c->dst_icmp_rate = 100;
@@ -51,8 +52,8 @@ void l0_init(l0_engine_t *e, const l0_config_t *cfg) {
 
 const char *l0_rule_name(uint8_t r) {
     static const char *n[] = {"?", "R1_port_scan", "R2_host_sweep", "R3_src_syn_flood", "R4_dst_syn_flood",
-                              "R5_dst_udp_flood", "R6_dst_icmp_flood", "R7_distributed"};
-    return r <= 7 ? n[r] : "?";
+                              "R5_dst_udp_flood", "R6_dst_icmp_flood", "R7_distributed", "R8_src_udp_flood"};
+    return r <= 8 ? n[r] : "?";
 }
 
 static void roll_src(const l0_config_t *c, l0_src_entry_t *s, uint32_t now) {
@@ -130,13 +131,16 @@ int l0_process(l0_engine_t *e, const l0_packet_t *p, l0_alert_t out[2]) {
     if ((tcp || udp) && (is_syn || udp)) setbit(s->port_bitmap, l0_hash(p->dst_port, 8));   /* probes only */
     if ((is_syn || udp || icmp) && is_local(c, p->dst_ip)) setbit(s->host_bitmap, l0_hash(p->dst_ip, 6));
     if (reached(now, s->alert_until_ms)) {
-        uint32_t v[3] = {(uint32_t)popcnt(s->port_bitmap, 8), (uint32_t)popcnt(s->host_bitmap, 2),
-                         rate(c, s->tcp_syn, s->prev[1], now, s->window_start_ms)};
-        uint32_t t[3] = {c->scan_distinct_ports, c->sweep_distinct_hosts, c->src_syn_rate};
-        for (int r = 0; r < 3; r++) {
+        uint32_t v[4] = {(uint32_t)popcnt(s->port_bitmap, 8), (uint32_t)popcnt(s->host_bitmap, 2),
+                         rate(c, s->tcp_syn, s->prev[1], now, s->window_start_ms),
+                         rate(c, s->udp_pkts, s->prev[2], now, s->window_start_ms)};
+        uint32_t t[4] = {c->scan_distinct_ports, c->sweep_distinct_hosts, c->src_syn_rate, c->src_udp_rate};
+        static const uint8_t id[4] = {L0_R1_PORT_SCAN, L0_R2_HOST_SWEEP, L0_R3_SRC_SYN_FLOOD, L0_R8_SRC_UDP_FLOOD};
+        int nr = (is_local(c, p->src_ip) && !is_local(c, p->dst_ip)) ? 4 : 3;   /* R8: our device flooding outward */
+        for (int r = 0; r < nr; r++) {
             if (v[r] >= t[r]) {
                 l0_alert_t *a = &out[n++];
-                a->ts_ms = now; a->rule = (uint8_t)(r + 1); a->src_ip = p->src_ip; a->dst_ip = p->dst_ip;
+                a->ts_ms = now; a->rule = id[r]; a->src_ip = p->src_ip; a->dst_ip = p->dst_ip;
                 a->value = v[r]; a->threshold = t[r];
                 s->alert_until_ms = now + c->cooldown_ms;
                 l0_dst_entry_t *dd = find_dst(e, p->dst_ip);      /* one incident -> one alert */

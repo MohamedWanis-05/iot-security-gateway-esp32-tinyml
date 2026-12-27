@@ -1,6 +1,6 @@
 /*
  * EdgeSentinel L0 rule engine (rate / fan-out rules), C99, integer-only, no heap.
- * Implements ML/configs/l0_spec.yaml v0.2.3. Reference implementation: ML/src/edgesentinel_ml/l0/engine.py;
+ * Implements ML/configs/l0_spec.yaml v0.2.4. Reference implementation: ML/src/edgesentinel_ml/l0/engine.py;
  * this file must give the SAME alerts on the same packets (checked with test_l0_host.c + vectors).
  *
  * Usage:
@@ -22,7 +22,7 @@
 extern "C" {
 #endif
 
-#define L0_SPEC_VERSION "0.2.3-draft"
+#define L0_SPEC_VERSION "0.2.4-draft"
 #define L0_SRC_ENTRIES 64
 #define L0_DST_ENTRIES 16
 
@@ -40,7 +40,8 @@ typedef enum {
     L0_R4_DST_SYN_FLOOD = 4,  /* per device: SYN rate from any sources (spoofed too) */
     L0_R5_DST_UDP_FLOOD = 5,  /* per device: UDP rate */
     L0_R6_DST_ICMP_FLOOD = 6, /* per device: ICMP rate */
-    L0_R7_DISTRIBUTED = 7     /* per device: many distinct sources + packet rate */
+    L0_R7_DISTRIBUTED = 7,    /* per device: many distinct sources + packet rate */
+    L0_R8_SRC_UDP_FLOOD = 8   /* per source, protected devices only: UDP rate SENT (infected device) */
 } l0_rule_t;
 
 typedef struct {
@@ -68,6 +69,7 @@ typedef struct {
     uint32_t scan_distinct_ports;   /* R1, of 256 buckets */
     uint32_t sweep_distinct_hosts;  /* R2, of 64 buckets */
     uint32_t src_syn_rate;          /* R3 */
+    uint32_t src_udp_rate;          /* R8 (sources inside the protected subnet only) */
     uint32_t dst_syn_rate;          /* R4 */
     uint32_t dst_udp_rate;          /* R5 */
     uint32_t dst_icmp_rate;         /* R6 */
