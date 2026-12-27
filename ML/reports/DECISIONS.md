@@ -3,7 +3,7 @@
 What was decided, when, why, what was rejected, and where the evidence is.
 Owner: Zahraa (ML). Dates are UTC. Paths are relative to `ML/reports/`.
 
-Last updated: 26 Dec 2026 (D18 added).
+Last updated: 27 Dec 2026 (D19 added).
 
 Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a later decision · **Inferred** = deduced from data, not yet confirmed · ⚠ = evidence was only printed to the console, or lives in a git-ignored folder (see the end of this file).
 
@@ -27,6 +27,7 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 | D16 | 22 Dec | INT8 waits for the BoT-IoT and ESP32 capture results | Superseded by D17 |
 | D17 | 25 Dec | INT8 built ahead of the captures, as a provisional hand-off (v1.0-rc1) | Decided |
 | D18 | 25 Dec | L0 rules started before Layer 1 runs on the device (changes the timing in D12) | Decided |
+| D19 | 27 Dec | Add L0 rule R8: UDP flood sent out by a protected device | Decided |
 
 ---
 
@@ -159,6 +160,13 @@ Status legend: **Decided** = chosen by Zahraa · **Superseded** = replaced by a 
 - **Provisional:** all thresholds, until they are tuned on real mirror-port captures.
 - **Known limits:** a slow scan (one probe every 400 ms) is missed. During a random-source flood the per-source rules are blind. A device that has not sent anything is only watched if its IP is in `protected_devices`.
 - **Evidence:** `16_l0_sim/`, `17_l0_pcap/`, `../artifacts/deploy/l0-v0.2.3/`. Scripts: `../scripts/l0_simulate.py`, `l0_replay_pcap.py`, `make_l0_c_vectors.py`.
+
+## D19 - L0 rule R8 for outbound UDP floods (27 Dec, Zahraa 08:34 UTC, step 7.3)
+- **Decision:** add `R8_src_udp_flood`: alert when a protected device sends UDP to addresses outside the subnet at >= 500 packets/s (provisional). L0 spec v0.2.4.
+- **Why:** in the public IoT-23 Mirai capture 34-1, the infected device's outbound UDP flood (about 2,300 packets/s) raised no alert, because R5 only watches traffic towards protected devices.
+- **Result on real IoT-23 captures:** the Mirai UDP flood now raises R8, and its SYN floods still raise R3. Philips Hue, Amazon Echo and Somfy door lock (about 51 h of normal traffic) raise no L0 alert. The C engine raises the same alerts as Python on all 11 simulated scenarios.
+- **Known limit:** an outbound UDP flood to random ports is reported as a port scan (R1).
+- **Evidence:** `16_l0_sim/`, `../artifacts/deploy/l0-v0.2.4/`. The IoT-23 results are not in this repo; `l0_replay_pcap.py` reproduces them from the public pcaps.
 
 ---
 
